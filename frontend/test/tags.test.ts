@@ -11,11 +11,17 @@ const button = (root: Element, label: string) => {
   if (!found) throw new Error(`no button "${label}"`);
   return found;
 };
+/** Presses `key` in `input`; true when something there handled it. */
 const press = async (panel: Element, input: HTMLElement, key: string) => {
-  input.dispatchEvent(
-    new KeyboardEvent("keydown", { key, bubbles: true, composed: true, cancelable: true }),
-  );
+  const event = new KeyboardEvent("keydown", {
+    key,
+    bubbles: true,
+    composed: true,
+    cancelable: true,
+  });
+  input.dispatchEvent(event);
   await settle(panel);
+  return event.defaultPrevented;
 };
 
 const editRun = async (panel: Element) => {
@@ -461,11 +467,81 @@ describe("Tags on a Run", () => {
 });
 
 describe("The Tag field", () => {
-  it("picks a suggestion with the arrow keys and Enter, which doesn't save the dialog", async () => {
-    const backend = taggingBackend();
+  const suggestions = (dialog: Element) => queryAll(dialog, ".suggestion").map(text);
+  /** The Tag field of Benchy's dialog, which carries "Gift". */
+  const openField = async (backend = taggingBackend()) => {
     const panel = await mountPanel(backend, { path: "/run/benchy" });
     const dialog = await editRun(panel);
-    const input = query(dialog, ".tag-input input");
+    const input = query(dialog, ".tag-input input") as HTMLInputElement;
+    return { panel, dialog, input };
+  };
+  const focus = async (panel: Element, input: HTMLElement) => {
+    input.focus();
+    await settle(panel);
+  };
+
+  it("suggests every Tag the Run doesn't carry once it has the focus", async () => {
+    const { panel, dialog, input } = await openField();
+    expect(suggestions(dialog)).toEqual([]);
+
+    await focus(panel, input);
+
+    expect(suggestions(dialog)).toEqual(["Cosplay helmet", "Spare parts"]);
+  });
+
+  it("keeps suggesting the remaining Tags after one is added", async () => {
+    const { panel, dialog, input } = await openField();
+    await focus(panel, input);
+
+    await click(panel, button(dialog, "Cosplay helmet"));
+    expect(suggestions(dialog)).toEqual(["Spare parts"]);
+    await fill(panel, input, "new");
+    await press(panel, input, "Enter");
+
+    expect(chips(dialog)).toEqual(["Cosplay helmet", "Gift", "new"]);
+    expect(suggestions(dialog)).toEqual(["Spare parts"]);
+  });
+
+  it("closes its suggestions on Escape, leaving the next Escape to the dialog", async () => {
+    const { panel, dialog, input } = await openField();
+    await fill(panel, input, "s");
+
+    expect(await press(panel, input, "Escape")).toBe(true);
+    expect(suggestions(dialog)).toEqual([]);
+    expect(input.value).toBe("");
+    expect(queryAll(panel, ".run-dialog")).toHaveLength(1);
+    expect(await press(panel, input, "Escape")).toBe(false);
+
+    await click(panel, input);
+    expect(suggestions(dialog)).toEqual(["Cosplay helmet", "Spare parts"]);
+  });
+
+  it("clears on Escape a name the Run already carries, without closing the dialog", async () => {
+    const { panel, input } = await openField();
+    await fill(panel, input, "gift");
+
+    expect(await press(panel, input, "Escape")).toBe(true);
+    expect(input.value).toBe("");
+  });
+
+  it("saves the dialog on Enter with nothing typed or picked, but not after typing a name", async () => {
+    const backend = taggingBackend();
+    const { panel, input } = await openField(backend);
+
+    await fill(panel, input, "Batch 7");
+    await press(panel, input, "Enter");
+    expect(backend.sent("coinop/runs/update")).toEqual([]);
+    await press(panel, input, "Enter");
+
+    expect(backend.sent("coinop/runs/update")).toEqual([
+      { type: "coinop/runs/update", run_id: "benchy", tags: ["Batch 7", "Gift"] },
+    ]);
+    expect(queryAll(panel, ".run-dialog")).toEqual([]);
+  });
+
+  it("picks a suggestion with the arrow keys and Enter, which doesn't save the dialog", async () => {
+    const backend = taggingBackend();
+    const { panel, dialog, input } = await openField(backend);
 
     await fill(panel, input, "s");
     await press(panel, input, "ArrowDown");
@@ -478,15 +554,13 @@ describe("The Tag field", () => {
   });
 
   it("closes its suggestions when focus leaves it", async () => {
-    const panel = await mountPanel(taggingBackend(), { path: "/run/benchy" });
-    const dialog = await editRun(panel);
-    const input = query(dialog, ".tag-input input");
+    const { panel, dialog, input } = await openField();
     await fill(panel, input, "s");
 
     input.dispatchEvent(new FocusEvent("focusout", { bubbles: true, composed: true }));
     await settle(panel);
 
-    expect(queryAll(dialog, ".suggestion")).toEqual([]);
+    expect(suggestions(dialog)).toEqual([]);
   });
 });
 

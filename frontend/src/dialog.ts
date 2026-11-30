@@ -175,8 +175,9 @@ export const formDialog = ({
     .closeLabel=${t("dialog.close")}
     @cancel=${onCancel}
     @keydown=${(event: KeyboardEvent) => {
-      const { key, target } = event;
-      if (key !== "Enter" || event.defaultPrevented || !(target instanceof HTMLInputElement))
+      // The target inside a field's shadow root, e.g. the Tag field's input.
+      const [target] = event.composedPath();
+      if (event.key !== "Enter" || event.defaultPrevented || !(target instanceof HTMLInputElement))
         return;
       if (target.type === "checkbox" || target.type === "color") return;
       event.preventDefault();

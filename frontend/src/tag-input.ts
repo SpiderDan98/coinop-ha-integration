@@ -1,15 +1,14 @@
-// Tags as chips plus a field to add one: suggests existing Tags while typing, and Enter
-// adds what was typed, as the existing Tag when only the case differs. Fires
-// `tags-change` with the new alphabetical list; the owner saves it.
+// Tags as chips plus a field to add one: suggests the existing Tags it lacks, narrowed
+// while typing, and Enter adds what was typed, as the existing Tag when only the case
+// differs. Fires `tags-change` with the new alphabetical list; the owner saves it.
 import { mdiClose } from "@mdi/js";
-import { LitElement, css, html, nothing } from "lit";
-import { customElement, property, state } from "lit/decorators.js";
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { customElement, property, query, state } from "lit/decorators.js";
 import type { HomeAssistant } from "./hass";
 import { localize } from "./localize";
 import { shared } from "./styles";
 
 const MAX_LENGTH = 40;
-const MAX_SUGGESTIONS = 8;
 
 const same = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base" }) === 0;
 
@@ -27,25 +26,25 @@ export class TagInput extends LitElement {
   @property({ attribute: false }) label = "";
 
   @state() private text = "";
-  /** False once focus left the field, so the suggestions close. */
-  @state() private open = true;
+  /** Whether the suggestions show: from the focus until it leaves or Escape. */
+  @state() private open = false;
   /** The suggestion picked with the arrow keys; -1 for none. */
   @state() private active = -1;
+
+  @query("input") private input!: HTMLInputElement;
 
   /** What Enter or a click can add: matching Tags, then the typed text as a new one. */
   private options() {
     const typed = this.text.trim();
-    if (!typed) return [];
     const suggestions = this.catalog
       .filter(
         (tag) =>
           tag.toLocaleLowerCase().includes(typed.toLocaleLowerCase()) &&
           !this.tags.some((own) => same(own, tag)),
       )
-      .slice(0, MAX_SUGGESTIONS)
       .map((tag) => ({ tag, create: false }));
-    const known = [...this.catalog, ...this.tags].some((tag) => same(tag, typed));
-    return known ? suggestions : [...suggestions, { tag: typed, create: true }];
+    const isNew = typed && ![...this.catalog, ...this.tags].some((tag) => same(tag, typed));
+    return isNew ? [...suggestions, { tag: typed, create: true }] : suggestions;
   }
 
   override render() {
@@ -57,7 +56,18 @@ export class TagInput extends LitElement {
         if (!this.renderRoot.contains(event.relatedTarget as Node | null)) this.open = false;
       }}
     >
-      <div class="row chips">
+      <div
+        class="row chips"
+        @mousedown=${(event: Event) => {
+          // Keeps the focus in the input, so the suggestions don't close and reopen.
+          if (this.besideInput(event)) event.preventDefault();
+        }}
+        @click=${(event: Event) => {
+          if ((event.target as Element).closest(".remove")) return;
+          this.open = true;
+          this.input.focus();
+        }}
+      >
         ${this.tags.map(
           (tag) =>
             html`<span class="tag-chip"
@@ -66,7 +76,11 @@ export class TagInput extends LitElement {
                 class="remove"
                 .label=${t("tags.remove", { tag })}
                 .path=${mdiClose}
-                @click=${() => this.change(this.tags.filter((own) => own !== tag))}
+                @click=${() => {
+                  this.change(this.tags.filter((own) => own !== tag));
+                  // The focused button goes with its chip, which fires no focusout.
+                  this.input.focus();
+                }}
               ></ha-icon-button
             ></span>`,
         )}
@@ -116,6 +130,17 @@ export class TagInput extends LitElement {
     </div>`;
   }
 
+  /** A press on the field but neither its input nor a chip's remove button. */
+  private besideInput(event: Event) {
+    const target = event.target as Element;
+    return target !== this.input && !target.closest(".remove");
+  }
+
+  protected override updated(changed: PropertyValues) {
+    if (changed.has("active") && this.active >= 0)
+      this.renderRoot.querySelector(".suggestion.active")?.scrollIntoView({ block: "nearest" });
+  }
+
   private onKeydown(event: KeyboardEvent) {
     const options = this.options();
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -125,9 +150,15 @@ export class TagInput extends LitElement {
       const step = event.key === "ArrowDown" ? 1 : -1;
       this.active = Math.max(-1, Math.min(options.length - 1, this.active + step));
     } else if (event.key === "Enter") {
+      const picked = options[this.active]?.tag ?? this.text;
+      // With nothing to add, Enter saves the dialog as in any other field.
+      if (!picked.trim()) return;
       event.preventDefault();
-      this.add(options[this.active]?.tag ?? this.text);
-    } else if (event.key === "Escape") {
+      this.add(picked);
+    } else if (event.key === "Escape" && this.open && (options.length || this.text)) {
+      // Keeps the dialog from closing; the next Escape reaches it.
+      event.preventDefault();
+      this.open = false;
       this.text = "";
       this.active = -1;
     }
@@ -157,6 +188,7 @@ export class TagInput extends LitElement {
       }
       /* Looks like the shared text field around its chips and input. */
       .chips {
+        anchor-name: --tag-field;
         gap: 4px;
         min-height: 56px;
         box-sizing: border-box;
@@ -177,7 +209,8 @@ export class TagInput extends LitElement {
         --mdc-icon-size: 16px;
         margin-inline-end: -6px;
       }
-      input {
+      /* .chips draws the focus line, so the shared one of the input stays off. */
+      .chips > input {
         flex: 1;
         min-width: 120px;
         min-height: 0;
@@ -186,20 +219,37 @@ export class TagInput extends LitElement {
         background: transparent;
         padding: 2px 4px;
       }
+      /* Fixed to the field, so the dialog's scrolling content doesn't clip it; above the
+         field when there's no room below. */
       .suggestions {
-        position: absolute;
+        position: fixed;
+        position-anchor: --tag-field;
+        top: anchor(bottom);
+        left: anchor(left);
+        width: anchor-size(width);
+        position-try-fallbacks: flip-block;
         z-index: 3;
-        left: 0;
-        right: 0;
         display: flex;
         flex-direction: column;
-        margin-top: 2px;
+        box-sizing: border-box;
+        max-height: 240px;
+        overflow-y: auto;
+        margin-block: 2px;
         border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
         border-radius: 6px;
         background: var(--card-background-color, #fff);
         box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
       }
+      @supports not (anchor-name: --tag-field) {
+        .suggestions {
+          position: absolute;
+          left: 0;
+          right: 0;
+          width: auto;
+        }
+      }
       .suggestion {
+        flex: none;
         border: 0;
         background: none;
         color: var(--primary-text-color);
