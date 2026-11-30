@@ -183,10 +183,16 @@ def detect(
     ha_device = dr.async_get(hass).async_get(device_id) if device_id else None
     if ha_device is None:
         return None
+    # config_entry_id exists from HA 2026.9 on; config_entries is deprecated since 2026.10.
+    entry_ids = (
+        {ha_device.config_entry_id}
+        if hasattr(ha_device, "config_entry_id")
+        else ha_device.config_entries
+    )
     config_entry = next(
         (
             config_entry
-            for entry_id in ha_device.config_entries
+            for entry_id in entry_ids
             if (config_entry := hass.config_entries.async_get_entry(entry_id))
             and config_entry.domain in serving
         ),

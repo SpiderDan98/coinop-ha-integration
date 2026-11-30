@@ -7,6 +7,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
+import pytest
 
 from .clock import Clock
 from .devices import (
@@ -71,6 +72,22 @@ async def test_the_local_anycubic_status_is_its_print_event(
     assert result["step_id"] == "status"
     assert suggested(result, "entity_id") == "event.anycubic_kobra_s1_print_event"
     assert suggested(result, "attribute") is None
+
+
+async def test_detect_reads_the_ha_devices_single_config_entry(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    printer = add_anycubic_local(hass)
+    entry = await add_hub(hass)
+
+    result = await configure(
+        hass,
+        await start_add_device(hass, entry, printer=printer.device.id),
+        {"name": "Kobra S1"},
+    )
+
+    assert suggested(result, "entity_id") == "event.anycubic_kobra_s1_print_event"
+    assert "DeviceEntry.config_entries" not in caplog.text
 
 
 async def test_the_local_anycubic_fills_every_input(hass: HomeAssistant) -> None:
