@@ -92,3 +92,33 @@ async def async_state_at(
 def _state_at(hass: HomeAssistant, entity_id: str, at: datetime) -> State | None:
     states = history.state_changes_during_period(hass, at - LOOKBACK, at, entity_id)
     return next(reversed(states.get(entity_id, [])), None)
+
+
+async def async_reports(
+    hass: HomeAssistant, entity_id: str, start: datetime, end: datetime
+) -> list[State]:
+    """The entity's states from the one at `start` to `end`, attribute changes
+    included, then its current one if newer and not after `end`; empty without
+    the recorder."""
+    if not _recording(hass):
+        return []
+    states = await get_instance(hass).async_add_executor_job(
+        _reports, hass, entity_id, start, end
+    )
+    current = hass.states.get(entity_id)
+    if (
+        current is not None
+        and current.last_updated <= end
+        and (not states or current.last_updated > states[-1].last_updated)
+    ):
+        states.append(current)
+    return states
+
+
+def _reports(
+    hass: HomeAssistant, entity_id: str, start: datetime, end: datetime
+) -> list[State]:
+    states = history.get_significant_states(
+        hass, start, end, [entity_id], significant_changes_only=False
+    )
+    return [state for state in states.get(entity_id, []) if isinstance(state, State)]

@@ -79,11 +79,12 @@ class RunBook:
         self._runs[run.id] = run
         self._changed(RunChange.STARTED, run)
 
-    async def async_add(self, run: Run) -> None:
-        """Record a finalised Run made by hand; announced as CREATED, never ENDED."""
+    async def async_add(self, run: Run, change: RunChange = RunChange.CREATED) -> None:
+        """Record a Run that is final at once: one made by hand is announced as
+        CREATED, never ENDED; one created at its reported end as ENDED."""
         self._runs[run.id] = run
         await self._save(run)
-        self._announce(RunChange.CREATED, run)
+        self._announce(change, run)
 
     @callback
     def async_update(self, run: Run) -> None:

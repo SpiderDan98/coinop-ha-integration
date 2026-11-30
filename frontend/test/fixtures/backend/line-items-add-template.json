@@ -10,6 +10,7 @@
     "ended": "2026-01-12T11:15:00+00:00",
     "outcome": "completed",
     "end_reconstructed": false,
+    "start_reconstructed": false,
     "finalised": true,
     "pauses": [],
     "flags": [],

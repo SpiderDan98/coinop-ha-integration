@@ -361,3 +361,33 @@ describe("Gallery tiles", () => {
     expect(queryAll(benchy, ".tile-flags")).toHaveLength(0);
   });
 });
+
+describe("A reconstructed start or end", () => {
+  const hints = async (run: object, language = "en") => {
+    const backend = recordedBackend({ language }).reply("coinop/runs/get", () => ({ run }));
+    const panel = await mountPanel(backend, { path: "/run/benchy" });
+    const dialog = await edit(panel);
+    const shown = ["started", "ended"].map((name) =>
+      text(query(dialog, `.field.${name}`)).includes(
+        language === "en" ? "reconstructed" : "rekonstruiert",
+      ),
+    );
+    panel.remove();
+    return { dialog, shown };
+  };
+
+  it("is shown under its field in the Run's dialog", async () => {
+    const run = recorded.run("benchy");
+    expect((await hints(run)).shown).toEqual([false, false]);
+    expect((await hints({ ...run, start_reconstructed: true })).shown).toEqual([true, false]);
+    expect((await hints({ ...run, end_reconstructed: true })).shown).toEqual([false, true]);
+  });
+
+  it("is told in German", async () => {
+    const run = { ...recorded.run("benchy"), start_reconstructed: true, end_reconstructed: true };
+    const { dialog } = await hints(run, "de");
+    expect(queryAll(dialog, ".field .hint").map(text)).toEqual(
+      expect.arrayContaining(["Start rekonstruiert", "Ende rekonstruiert"]),
+    );
+  });
+});

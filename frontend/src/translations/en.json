@@ -54,6 +54,8 @@
   "run.edit": "Edit Run",
   "run.times_hint": "Changing these doesn't recalculate costs.",
   "run.locked_hint": "Start, end and Outcome can be changed once the Run is final.",
+  "run.start_reconstructed": "Start reconstructed",
+  "run.end_reconstructed": "End reconstructed",
   "run.save_failed": "This change could not be saved.",
   "run.end_now": "End Run now",
   "run.delete": "Delete",

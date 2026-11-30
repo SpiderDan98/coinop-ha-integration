@@ -1,12 +1,16 @@
 """The Run engine for one Device: its Status input opens and closes Runs."""
 
 import asyncio
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from functools import partial
 from itertools import takewhile
+import logging
 import re
 from typing import Any, NamedTuple
 
+from homeassistant.components.event import DOMAIN as EVENT_DOMAIN
+from homeassistant.const import ATTR_RESTORED
 from homeassistant.core import (
     CALLBACK_TYPE,
     Event,
@@ -15,6 +19,7 @@ from homeassistant.core import (
     HomeAssistant,
     State,
     callback,
+    split_entity_id,
 )
 from homeassistant.helpers.event import (
     async_call_later,
@@ -90,10 +95,13 @@ from .models import (
 )
 from .projection_inputs import Drying, Progress
 from .quantities import ELECTRICITY, QUANTITIES, WATER
-from .run_book import RunBook
+from .reconstruction import job_start, meter_start, progress_start
+from .run_book import RunBook, RunChange
 from .spoolman import Spoolman
 from .templates import add_templates, count_running_hours
-from .timelines import add_flag
+from .timelines import add_flag, meter_of
+
+_LOGGER = logging.getLogger(__name__)
 
 FINAL_REPORT_WAIT = timedelta(minutes=5)
 # How soon after the Status that opened a Run its new job's name may still follow.
@@ -103,6 +111,14 @@ OUTCOMES = {
     Target.CANCELLED: Outcome.CANCELLED,
     Target.ENDED: Outcome.UNKNOWN,
 }
+# The ends that create a Run after the fact when no Run is open.
+RECONSTRUCTED_OUTCOMES = {
+    Target.FINISHED: Outcome.COMPLETED,
+    Target.CANCELLED: Outcome.CANCELLED,
+    Target.FAULT: Outcome.FAILED,
+}
+# How far back history is searched for the start of a Device's first Run.
+START_SEARCH = timedelta(days=7)
 
 PRINT_FILE = re.compile(r"(\.gcode)?\.(gcode|bgcode|gco|3mf)$", re.IGNORECASE)
 
@@ -140,6 +156,9 @@ class DeviceTracker:
         self._status_lost = True
         # The Run just opened whose job's name may still follow its Status.
         self._job_may_follow: str | None = None
+        # The Status input's last report with a value, told apart from a repeat.
+        self._last_report: tuple[str, datetime | None] | None = None
+        self._creating = asyncio.Lock()
         self._final_waits: dict[str, CALLBACK_TYPE] = {}
         self._finalised: dict[str, asyncio.Future[None]] = {}
         self._progress = Progress(hass, config)
@@ -287,6 +306,8 @@ class DeviceTracker:
         self._images.async_start()
         open_run = self._book.open_run(self._config.device_id)
         self._apply(self._hass.states.get(self._config.status_entity_id))
+        if self._last_report is None:
+            self._hass.async_create_task(self._async_recall_last_report())
         # A Run still open after a restart or reconfigure gets the current Thumbnail.
         if open_run and self._book.open_run(self._config.device_id) is open_run:
             self._images.async_copy_thumbnail(open_run)
@@ -350,7 +371,11 @@ class DeviceTracker:
 
     @callback
     def _on_status(self, event: Event[EventStateChangedData]) -> None:
+        # Before `_apply`, which takes this report for the last one.
+        end = self._end_without_run(event.data["old_state"], event.data["new_state"])
         self._apply(event.data["new_state"])
+        if end:
+            self._hass.async_create_task(self._async_reconstruct_run(*end))
 
     @callback
     def _on_meter(
@@ -686,6 +711,7 @@ class DeviceTracker:
             self._status_lost = True
             return
         returned, self._status_lost = self._status_lost, False
+        self._last_report = self._report(state)
         at = input_time(state, attribute)
         if run is not None and at < run.started:
             # E.g. a Status entity picked during the Run still shows an older end.
@@ -821,23 +847,187 @@ class DeviceTracker:
             tags=settings[TAGS_FOR_NEW_RUNS] if tags is None else tags,
             part_count=self._part_count(),
         )
+        await self._async_add_past(run)
+        return run
+
+    async def _async_add_past(
+        self,
+        run: Run,
+        usage: State | None = None,
+        change: RunChange = RunChange.CREATED,
+    ) -> None:
+        """Cost the past Run as history allows and add it, final at once.
+
+        A valid report of the Material used input in `usage` is its measured
+        Material; stock inputs aren't read: its Doses come from its Program's row.
+        """
+        assert run.ended is not None
         for metering in self._meterings:
             metering.pin(run)
-        covered = await recorded.async_covers(self._hass, started, ended)
+        covered = await recorded.async_covers(self._hass, run.started, run.ended)
         for metering in self._meterings:
             if item := await self._async_past_quantity(metering, run, covered):
                 run.line_items.append(item)
-        # Stock inputs aren't read for a past Run: its Doses come from its Program's row.
+        self._record_usage(run, usage)
+        if run.usage is not None:
+            run.line_items += self._measured_items(run, run.ended, run.usage)
         run.line_items += self._doses(run)
         for metering in self._meterings:
             metering.finish(run)
-        self._settle_material(run, measuring=False)
+        self._settle_material(run, measuring=run.usage is not None)
         self._flag_defaults(run)
+        settings = self._settings.get(self._config.device_id)
         add_templates(
-            run, self._catalog.find_templates(settings[AUTOMATIC_TEMPLATES]), ended
+            run, self._catalog.find_templates(settings[AUTOMATIC_TEMPLATES]), run.ended
         )
-        await self._book.async_add(run)
-        return run
+        await self._book.async_add(run, change)
+
+    def _report(self, state: State) -> tuple[str, datetime | None]:
+        """The Status input's value; an event entity's also when it fired, as each
+        event is a report of its own."""
+        attribute = self._config.status_attribute
+        fired = (
+            input_time(state, attribute)
+            if split_entity_id(state.entity_id)[0] == EVENT_DOMAIN
+            else None
+        )
+        return str(input_value(state, attribute)), fired
+
+    async def _async_recall_last_report(self) -> None:
+        """The Status input's last report before Coin-op started, so that the same
+        end shown again once its integration is back isn't taken for a new one."""
+        now = dt_util.utcnow()
+        states = await recorded.async_reports(
+            self._hass, self._config.status_entity_id, now - START_SEARCH, now
+        )
+        attribute = self._config.status_attribute
+        reported = [s for s in states if input_value(s, attribute) is not None]
+        if reported and self._last_report is None:
+            self._last_report = self._report(reported[-1])
+
+    def _end_without_run(
+        self, old: State | None, new: State | None
+    ) -> tuple[datetime, Outcome] | None:
+        """When and how a Run ended that the Status input never reported running:
+        only for an end it reports anew while no Run is open."""
+        if (
+            self._book.open_run(self._config.device_id) is not None
+            or old is None
+            or new is None
+            # Home Assistant's placeholder until the integration has loaded.
+            or old.attributes.get(ATTR_RESTORED)
+        ):
+            return None
+        attribute = self._config.status_attribute
+        if (value := input_value(new, attribute)) is None:
+            return None
+        outcome = RECONSTRUCTED_OUTCOMES.get(self._config.target(value))
+        if outcome is None or self._report(new) == self._last_report:
+            return None
+        return input_time(new, attribute), outcome
+
+    def _previous_end(self) -> datetime | None:
+        return max(
+            (
+                run.ended
+                for run in self._book.runs()
+                if run.device_id == self._config.device_id and run.ended is not None
+            ),
+            default=None,
+        )
+
+    async def _async_reconstruct_run(self, ended: datetime, outcome: Outcome) -> None:
+        """Create the Run of an end reported without an open Run, from the start
+        history gives; none without one or if another Run overlaps it."""
+        job_name, program, usage = (
+            self._job_name(),
+            self._program(),
+            self._usage_state(),
+        )
+        async with self._creating:
+            previous = self._previous_end()
+            if previous is not None and ended <= previous:
+                return
+            started = await self._async_reconstructed_start(
+                previous or ended - START_SEARCH, ended, job_name
+            )
+            if started is None:
+                _LOGGER.info(
+                    "%s reported an end at %s without a running Run, and history "
+                    "tells no start: no Run created",
+                    self._config.name,
+                    ended,
+                )
+                return
+            if any(
+                run.started < ended and (run.ended or dt_util.utcnow()) > started
+                for run in self._book.runs()
+                if run.device_id == self._config.device_id
+            ):
+                _LOGGER.debug(
+                    "%s: a Run overlaps %s to %s already",
+                    self._config.name,
+                    started,
+                    ended,
+                )
+                return
+            settings = self._settings.get(self._config.device_id)
+            run = Run(
+                id=ulid_now(),
+                device_id=self._config.device_id,
+                device_name=self._config.name,
+                name=job_title(job_name),
+                job_name=job_name,
+                started=started,
+                ended=ended,
+                outcome=outcome,
+                start_reconstructed=True,
+                finalised=True,
+                line_items=[],
+                tags=settings[TAGS_FOR_NEW_RUNS],
+                part_count=self._part_count(),
+            )
+            run.follow_program(program)
+            await self._async_add_past(run, usage, RunChange.ENDED)
+        self._images.async_run_ended(run)
+        self._images.async_copy_thumbnail(run)
+
+    async def _async_reconstructed_start(
+        self, floor: datetime, ended: datetime, job_name: str | None
+    ) -> datetime | None:
+        """The start the first of the Job, Progress and electricity inputs gives
+        from history after `floor`."""
+
+        config = self._config
+        signals: list[tuple[str, Callable[[list[State]], datetime | None]]] = []
+        if job_name and config.job_entity_id:
+            signals.append(
+                (
+                    config.job_entity_id,
+                    partial(
+                        job_start,
+                        attribute=config.job_attribute,
+                        job_name=job_name,
+                        floor=floor,
+                    ),
+                )
+            )
+        if config.progress_entity_id:
+            signals.append(
+                (config.progress_entity_id, partial(progress_start, floor=floor))
+            )
+        if meter := meter_of(ELECTRICITY, config.consumption):
+            signals.append(
+                (
+                    meter["entity_id"],
+                    partial(meter_start, meter=meter, floor=floor),
+                )
+            )
+        for entity_id, start_in in signals:
+            states = await recorded.async_reports(self._hass, entity_id, floor, ended)
+            if (started := start_in(states)) is not None and started < ended:
+                return started
+        return None
 
     def _part_count(self) -> int | None:
         return 1 if Capability.PART_COUNT in self._config.capabilities else None

@@ -925,6 +925,7 @@ export class RunPage extends LitElement {
               invalid: wrong.has("started"),
               onInput: (started) => set({ started }),
             }),
+            { name: "started", hint: run.start_reconstructed && t("run.start_reconstructed") },
           )}
           ${field(
             t("run.ended"),
@@ -936,6 +937,7 @@ export class RunPage extends LitElement {
               invalid: wrong.has("ended"),
               onInput: (ended) => set({ ended }),
             }),
+            { name: "ended", hint: run.end_reconstructed && t("run.end_reconstructed") },
           )}
         </div>
         <p class="muted small times-hint">${t(locked ? "run.locked_hint" : "run.times_hint")}</p>

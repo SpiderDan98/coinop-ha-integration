@@ -546,7 +546,9 @@ class Run:
 
     Open while `ended` is None; ended but not `finalised` while its last values
     are still awaited; frozen once finalised. `end_reconstructed` marks an end
-    Coin-op only learnt about after the Status input or Coin-op itself was away.
+    Coin-op only learnt about after the Status input or Coin-op itself was away;
+    `start_reconstructed` a start found in recorder history for an end reported
+    without an open Run.
     `job_name` is the job the Device reported, kept apart from the editable name;
     `program` the Program it ran, which the name follows until the user renames it;
     `last_seen` is the last time the Status input was seen running during the
@@ -575,6 +577,7 @@ class Run:
     ended: datetime | None = None
     outcome: Outcome | None = None
     end_reconstructed: bool = False
+    start_reconstructed: bool = False
     finalised: bool = False
     pauses: list[Pause] = field(default_factory=list)
     flags: list[str] = field(default_factory=list)
@@ -671,6 +674,7 @@ class Run:
             "ended": _iso(self.ended),
             "outcome": self.outcome,
             "end_reconstructed": self.end_reconstructed,
+            "start_reconstructed": self.start_reconstructed,
             "finalised": self.finalised,
             "pauses": [
                 {"start": _iso(pause.start), "end": _iso(pause.end)}
@@ -716,6 +720,7 @@ class Run:
             ended=_time(data["ended"]),
             outcome=None if data["outcome"] is None else Outcome(data["outcome"]),
             end_reconstructed=data.get("end_reconstructed", False),
+            start_reconstructed=data.get("start_reconstructed", False),
             finalised=data["finalised"],
             pauses=[Pause(_time(p["start"]), _time(p["end"])) for p in data["pauses"]],
             flags=list(data["flags"]),

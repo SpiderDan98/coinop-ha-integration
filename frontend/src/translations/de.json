@@ -54,6 +54,8 @@
   "run.edit": "Lauf bearbeiten",
   "run.times_hint": "Änderungen hier berechnen die Kosten nicht neu.",
   "run.locked_hint": "Start, Ende und Ausgang lassen sich ändern, sobald der Lauf fertig erfasst ist.",
+  "run.start_reconstructed": "Start rekonstruiert",
+  "run.end_reconstructed": "Ende rekonstruiert",
   "run.save_failed": "Diese Änderung konnte nicht gespeichert werden.",
   "run.end_now": "Lauf jetzt beenden",
   "run.delete": "Löschen",

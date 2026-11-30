@@ -111,6 +111,10 @@ export interface LineItem {
 
 export interface RunDetail extends RunSummary {
   job_name: string | null;
+  /** Coin-op learnt of the end only after the Status input or Coin-op itself was away. */
+  end_reconstructed: boolean;
+  /** Found in recorder history for an end reported without an open Run. */
+  start_reconstructed: boolean;
   note: string | null;
   /** The printer's measured total, which corrections of split Line Items never change. */
   usage: { at: string; value: number; unit: "mm" | "g" } | null;

@@ -44,6 +44,11 @@ One working cycle of a Device, such as a single print job, from start to end and
 _Avoid_: Job, session, cycle, print
 _German UI_: Lauf
 
+**Reconstructed start / end**:
+A Run's start or end that Coin-op worked out after the fact instead of seeing it reported: an end noticed only once the Status input or Coin-op itself was back, or a start found in recorder history for an end reported without an open Run (ADR 0010).
+_Avoid_: Estimated start, guessed end, inferred time
+_German UI_: Start rekonstruiert / Ende rekonstruiert
+
 **Outcome**:
 How a Run ended: Completed, Cancelled, Failed or Unknown; a Run still going has no Outcome yet.
 _Avoid_: Result, status (for the ending)
