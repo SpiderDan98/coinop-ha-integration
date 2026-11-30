@@ -1,5 +1,6 @@
 """Runs for the panel: the gallery list (live via subscription), one Run in full,
-and the user's corrections: fields, Flags, "End Run now" and deletion.
+and the user's corrections: fields, Flags, Tags of several Runs at once, "End Run now"
+and deletion.
 
 Summaries carry what a gallery tile shows (with its Cover Image); `get` returns
 the stored Run with amounts rounded to the currency, the derived subtotals and
@@ -44,7 +45,7 @@ from custom_components.coinop.models import (
 from custom_components.coinop.run_book import RunBook, RunChange
 from custom_components.coinop.runtime import CoinOp, CoinOpConfigEntry
 from custom_components.coinop.schema import vol
-from custom_components.coinop.tags import tag_name
+from custom_components.coinop.tags import change_tags, tag_name
 from custom_components.coinop.tracker import DeviceTracker
 
 from .command import command, found
@@ -407,13 +408,21 @@ def _end(
     _send_run(hass, connection, msg["id"], run)
 
 
+def _named_runs(
+    connection: websocket_api.ActiveConnection, msg: dict[str, Any], coinop: CoinOp
+) -> list[Run] | None:
+    """The Runs `msg["run_ids"]` names, if all exist; answers `not_found` if not."""
+    runs = [run for run_id in msg["run_ids"] if (run := coinop.book.run(run_id))]
+    return found(
+        connection, msg, runs if len(runs) == len(msg["run_ids"]) else None, "Run"
+    )
+
+
 def _deletable(
     connection: websocket_api.ActiveConnection, msg: dict[str, Any], coinop: CoinOp
 ) -> list[Run] | None:
     """The Runs `msg["run_ids"]` names, if all exist and are final."""
-    runs = [run for run_id in msg["run_ids"] if (run := coinop.book.run(run_id))]
-    complete = runs if len(runs) == len(msg["run_ids"]) else None
-    if found(connection, msg, complete, "Run") is None:
+    if (runs := _named_runs(connection, msg, coinop)) is None:
         return None
     if not all(run.finalised for run in runs):
         connection.send_error(
@@ -423,10 +432,10 @@ def _deletable(
     return runs
 
 
-_DELETE_SCHEMA = {vol.Required("run_ids"): vol.All([str], vol.Unique())}
+_RUN_IDS = {vol.Required("run_ids"): vol.All([str], vol.Unique())}
 
 
-@command({vol.Required("type"): "coinop/runs/delete_preview", **_DELETE_SCHEMA})
+@command({vol.Required("type"): "coinop/runs/delete_preview", **_RUN_IDS})
 def _delete_preview(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -440,7 +449,7 @@ def _delete_preview(
         )
 
 
-@command({vol.Required("type"): "coinop/runs/delete", **_DELETE_SCHEMA})
+@command({vol.Required("type"): "coinop/runs/delete", **_RUN_IDS})
 async def _delete(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -454,6 +463,33 @@ async def _delete(
     connection.send_result(msg["id"], {"drop": drop})
 
 
+@command(
+    {
+        vol.Required("type"): "coinop/runs/tag",
+        **_RUN_IDS,
+        vol.Optional("add", default=[]): [tag_name],
+        vol.Optional("remove", default=[]): [tag_name],
+    }
+)
+async def _tag(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    coinop: CoinOp,
+) -> None:
+    """Remove and add Tags on every named Run; a name both added and removed is added."""
+    if (runs := _named_runs(connection, msg, coinop)) is None:
+        return
+    added = await coinop.catalog.async_add_tags(msg["add"])
+    changed = []
+    for run in runs:
+        if (tags := change_tags(run.tags, added, msg["remove"])) != run.tags:
+            run.tags = tags
+            changed.append(run)
+    await coinop.book.async_correct(*changed)
+    connection.send_result(msg["id"], {})
+
+
 COMMANDS = (
     _list,
     _subscribe,
@@ -464,4 +500,5 @@ COMMANDS = (
     _end,
     _delete_preview,
     _delete,
+    _tag,
 )

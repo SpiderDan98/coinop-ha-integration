@@ -98,10 +98,12 @@ class RunBook:
         await self._store.async_save_live(self._unfinalised())
         self._announce(RunChange.ENDED, run)
 
-    async def async_correct(self, run: Run) -> None:
-        """Save a change outside the lifecycle (a correction, an image); announces UPDATED."""
-        await self._save(run)
-        self._announce(RunChange.UPDATED, run)
+    async def async_correct(self, *runs: Run) -> None:
+        """Save changes outside the lifecycle (corrections, images) in one write;
+        announces each Run as UPDATED."""
+        await self._save(*runs)
+        for run in runs:
+            self._announce(RunChange.UPDATED, run)
 
     async def async_delete(self, runs: list[Run]) -> None:
         """Remove Runs for good; listeners hear DELETED, e.g. to delete their files."""

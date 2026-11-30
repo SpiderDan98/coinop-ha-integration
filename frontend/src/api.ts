@@ -411,6 +411,13 @@ export const previewDelete = async (hass: HomeAssistant, runIds: string[]) =>
 export const deleteRuns = (hass: HomeAssistant, runIds: string[]) =>
   hass.callWS<{ drop: Totals }>({ type: "coinop/runs/delete", run_ids: runIds });
 
+/** Removes, then adds Tags on every Run; Tags to add that don't exist yet are created. */
+export const tagRuns = (
+  hass: HomeAssistant,
+  runIds: string[],
+  { add, remove }: { add: string[]; remove: string[] },
+) => hass.callWS<Record<string, never>>({ type: "coinop/runs/tag", run_ids: runIds, add, remove });
+
 export const STATEMENT_DETAILS = ["detailed", "compact"] as const;
 export const STATEMENT_LANGUAGES = ["en", "de"] as const;
 

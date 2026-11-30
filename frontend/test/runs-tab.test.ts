@@ -173,7 +173,7 @@ describe("Selection basket", () => {
     await fill(panel, pick(panel, "Helmet"), "on");
     await fill(panel, pick(panel, "Benchy"), "on");
 
-    expect(basket(panel)).toBe("2 Runs €1.16 Benchy, Helmet Cost Statement… Clear Delete");
+    expect(basket(panel)).toBe("2 Runs €1.16 Benchy, Helmet Cost Statement… Tags… Clear Delete");
     expect(queryAll(panel, ".pick-tile.selected")).toHaveLength(2);
     // The open Run can't be selected.
     expect(queryAll(panel, "input.pick")).toHaveLength(3);

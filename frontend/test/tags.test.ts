@@ -663,3 +663,117 @@ describe("The Tag filter", () => {
     expect(details.open).toBe(false);
   });
 });
+
+describe("Tagging the selected Runs", () => {
+  const TAG = "coinop/runs/tag";
+  const pick = async (panel: Element, ...names: string[]) => {
+    for (const name of names) {
+      const tile = queryAll(panel, ".pick-tile").find(
+        (candidate) => text(query(candidate, ".strong")) === name,
+      );
+      if (!tile) throw new Error(`no Run "${name}"`);
+      await fill(panel, query(tile, "input.pick"), "on");
+    }
+  };
+  /** Selects Benchy (Gift) and Helmet (Cosplay helmet, Gift) and opens "Tags…". */
+  const openTags = async (backend = recordedBackend().reply(TAG, () => ({}))) => {
+    const panel = await mountPanel(backend, { path: "/runs" });
+    await pick(panel, "Benchy", "Helmet");
+    await click(panel, query(panel, ".basket .tags"));
+    return { backend, panel, dialog: query(panel, ".runs-tags-dialog") };
+  };
+  const box = (dialog: Element, tag: string) => {
+    const found = queryAll(dialog, ".current .check").find((check) => text(check).startsWith(tag));
+    if (!found) throw new Error(`no Tag "${tag}"`);
+    return query(found, "input") as HTMLInputElement;
+  };
+  /** The states a box shows after each of three clicks. */
+  const threeClicks = async (panel: Element, input: HTMLInputElement) => {
+    const states = [];
+    for (let step = 0; step < 3; step++) {
+      await click(panel, input);
+      states.push(state(input));
+    }
+    return states;
+  };
+  const state = (input: HTMLInputElement) =>
+    `${input.indeterminate ? "dash" : ""}${input.checked ? "ticked" : ""}` || "empty";
+
+  it("opens from the basket with each Tag of the selection ticked or dashed", async () => {
+    const { panel, dialog } = await openTags();
+
+    expect(text(query(panel, ".basket .actions"))).toBe("Cost Statement… Tags… Clear Delete");
+    expect(dialog).toHaveProperty("label", "Tags of 2 Runs");
+    expect(queryAll(dialog, ".current .check").map(text)).toEqual([
+      "Cosplay helmet 1 of 2",
+      "Gift",
+    ]);
+    expect(state(box(dialog, "Cosplay helmet"))).toBe("dash");
+    expect(state(box(dialog, "Gift"))).toBe("ticked");
+    expect(text(dialog)).toContain("On the selected Runs");
+    expect(text(dialog)).toContain("Add to every selected Run");
+    expect(queryAll(dialog, "coinop-tag-input")).toHaveLength(1);
+  });
+
+  it("sends the Tags ticked, unticked and added for every selected Run in one go", async () => {
+    const { backend, panel, dialog } = await openTags();
+
+    await click(panel, box(dialog, "Cosplay helmet"));
+    await click(panel, box(dialog, "Gift"));
+    const input = query(dialog, ".tag-input input");
+    await fill(panel, input, "Spare parts");
+    await press(panel, input, "Enter");
+    expect([state(box(dialog, "Cosplay helmet")), state(box(dialog, "Gift"))]).toEqual([
+      "ticked",
+      "empty",
+    ]);
+    expect(backend.sent(TAG)).toEqual([]);
+    await click(panel, query(dialog, "ha-button.save"));
+
+    expect(backend.sent(TAG)).toEqual([
+      {
+        type: TAG,
+        run_ids: ["benchy", "helmet"],
+        add: ["Cosplay helmet", "Spare parts"],
+        remove: ["Gift"],
+      },
+    ]);
+    expect(queryAll(panel, ".runs-tags-dialog")).toEqual([]);
+    expect(text(query(panel, ".basket"))).toMatch(/^2 Runs/);
+  });
+
+  it("cycles a dashed Tag through ticked and empty back to the dash, which sends nothing", async () => {
+    const { backend, panel, dialog } = await openTags();
+    const cosplay = box(dialog, "Cosplay helmet");
+
+    const states = await threeClicks(panel, cosplay);
+    await click(panel, query(dialog, "ha-button.save"));
+
+    expect(states).toEqual(["ticked", "empty", "dash"]);
+    expect(backend.sent(TAG)).toEqual([]);
+    expect(queryAll(panel, ".runs-tags-dialog")).toEqual([]);
+  });
+
+  it("toggles a Tag on every Run between ticked and empty", async () => {
+    const { panel, dialog } = await openTags();
+    const gift = box(dialog, "Gift");
+
+    const states = await threeClicks(panel, gift);
+
+    expect(states).toEqual(["empty", "ticked", "empty"]);
+  });
+
+  it("keeps its changes open when the save is refused", async () => {
+    const { panel, dialog } = await openTags(
+      recordedBackend().reply(TAG, () => {
+        throw new WsError("not_found");
+      }),
+    );
+
+    await click(panel, box(dialog, "Gift"));
+    await click(panel, query(dialog, "ha-button.save"));
+
+    expect(text(query(panel, ".runs-tags-dialog"))).toContain("This change could not be saved.");
+    expect(state(box(dialog, "Gift"))).toBe("empty");
+  });
+});

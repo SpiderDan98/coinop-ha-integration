@@ -18,6 +18,7 @@ import {
 import "./run-list";
 import { deleteDialog, runCount, runName } from "./run-parts";
 import { RunsTotal } from "./runs-total";
+import "./runs-tags-dialog";
 import "./statement-dialog";
 import { shared } from "./styles";
 
@@ -39,6 +40,7 @@ export class RunsPage extends LitElement {
   @state() private drop?: Totals;
   @state() private deleteFailed = false;
   @state() private exporting = false;
+  @state() private tagging = false;
   private readonly basketTotal = new RunsTotal(this);
 
   protected override willUpdate() {
@@ -118,6 +120,16 @@ export class RunsPage extends LitElement {
           : nothing
       }
       ${
+        this.tagging && selected.length
+          ? html`<coinop-runs-tags-dialog
+              .hass=${this.hass}
+              .runs=${selected}
+              .catalog=${this.tags}
+              @close=${() => (this.tagging = false)}
+            ></coinop-runs-tags-dialog>`
+          : nothing
+      }
+      ${
         this.drop
           ? deleteDialog(t("delete.title_many", { count: selected.length }), this.drop, t, format, {
               cancel: () => (this.drop = undefined),
@@ -140,6 +152,9 @@ export class RunsPage extends LitElement {
       <div class="row actions">
         <ha-button class="small statement" @click=${() => (this.exporting = true)}>
           ${t("basket.statement")}
+        </ha-button>
+        <ha-button class="small tags" @click=${() => (this.tagging = true)}>
+          ${t("basket.tags")}
         </ha-button>
         <ha-button
           class="small clear"

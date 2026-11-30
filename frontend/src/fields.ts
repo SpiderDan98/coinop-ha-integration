@@ -162,12 +162,13 @@ export const checkbox = ({
   disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) =>
+  // live(): a click changes the box before its owner decides, e.g. from empty to the dash.
   html`<label class="check"
     ><input
       type="checkbox"
       name=${ifDefined(name)}
-      .checked=${checked}
-      .indeterminate=${indeterminate}
+      .checked=${live(checked)}
+      .indeterminate=${live(indeterminate)}
       ?disabled=${disabled}
       @change=${(event: Event) => onChange((event.target as HTMLInputElement).checked)}
     />${label}</label

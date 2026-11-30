@@ -25,3 +25,9 @@ def retag(tags: list[str], old: str, new: str | None) -> list[str]:
         return tags
     kept = [tag for tag in tags if tag != old]
     return sort_tags(kept if new is None else [*kept, new])
+
+
+def change_tags(tags: list[str], add: list[str], remove: Iterable[str]) -> list[str]:
+    """`tags` without those named in `remove` (ignoring case), plus `add`."""
+    removed = {name.casefold() for name in remove}
+    return sort_tags([*(tag for tag in tags if tag.casefold() not in removed), *add])

@@ -111,4 +111,21 @@ describe("Editing", () => {
     expect(controls.length).toBeGreaterThan(0);
     expect(controls.filter((control) => !control.closest(".field, .check"))).toEqual([]);
   });
+
+  it("of the selected Runs' Tags is in a dialog of full-width fields that saves nothing before Save", async () => {
+    const backend = statementBackend();
+    const panel = await mountPanel(backend, { path: "/runs" });
+    await click(panel, query(panel, "input.pick"));
+    const sent = backend.calls.length;
+
+    await click(panel, query(panel, ".basket .tags"));
+    const controls = queryAll(query(panel, ".runs-tags-dialog"), CONTROLS);
+    expect(controls.length).toBeGreaterThan(0);
+    expect(controls.filter((control) => !owner(control).closest(".field, .check"))).toEqual([]);
+    expect(queryAll(panel, "coinop-dialog [slot=footer] ha-button")).toHaveLength(2);
+    await click(panel, query(panel, ".runs-tags-dialog ha-button.cancel"));
+
+    expect(queryAll(panel, "coinop-dialog")).toEqual([]);
+    expect(backend.calls.slice(sent).filter(({ type }) => type === "coinop/runs/tag")).toEqual([]);
+  });
 });

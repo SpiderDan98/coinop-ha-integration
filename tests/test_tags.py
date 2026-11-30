@@ -216,6 +216,84 @@ async def test_tags_outlive_their_runs_until_deleted(
     assert catalogue(hass_storage) == ["Cosplay", "Gift"]
 
 
+async def test_tagging_several_runs_adds_and_removes_tags_on_each_ignoring_case(
+    hass: HomeAssistant, clock: Clock, panel: PanelClient, hass_storage: dict[str, Any]
+) -> None:
+    await tagged(
+        hass, hass_storage, benchy=["Gift"], helmet=["Cosplay", "Gift"], hook=["Gift"]
+    )
+
+    result = await panel.call(
+        "coinop/runs/tag",
+        run_ids=["benchy", "helmet"],
+        add=["cosplay", " Spare parts "],
+        remove=["GIFT"],
+    )
+
+    assert result == {}
+    assert run_tags(hass_storage) == {
+        "benchy": ["Cosplay", "Spare parts"],
+        "helmet": ["Cosplay", "Spare parts"],
+        "hook": ["Gift"],
+    }
+    assert catalogue(hass_storage) == ["Cosplay", "Gift", "Spare parts"]
+
+
+async def test_only_runs_whose_tags_change_are_announced_open_ones_too(
+    hass: HomeAssistant, clock: Clock, panel: PanelClient, hass_storage: dict[str, Any]
+) -> None:
+    place_runs(
+        hass_storage,
+        stored_run("benchy", tags=["Gift"]),
+        stored_run("helmet", tags=["Cosplay"]),
+        stored_run("live", ended=False, tags=[]),
+    )
+    place_tags(hass_storage, "Cosplay", "Gift")
+    await add_hub(hass)
+    await panel.subscribe("coinop/runs/subscribe")
+    await panel.event()
+
+    await panel.call(
+        "coinop/runs/tag",
+        run_ids=["benchy", "helmet", "live"],
+        add=["Gift"],
+        remove=["gift"],
+    )
+    await panel.call("coinop/runs/tag", run_ids=["benchy"], remove=["Cosplay"])
+    await panel.call("coinop/runs/tag", run_ids=["helmet"], remove=["Cosplay"])
+
+    changes = [await panel.event(), await panel.event(), await panel.event()]
+    assert [(c["change"], c["run"]["id"], c["run"]["tags"]) for c in changes] == [
+        ("updated", "helmet", ["Cosplay", "Gift"]),
+        ("updated", "live", ["Gift"]),
+        ("updated", "helmet", ["Gift"]),
+    ]
+    [live] = hass_storage["coinop.live"]["data"]["runs"]
+    assert live["tags"] == ["Gift"]
+
+
+async def test_an_unknown_run_or_a_blank_name_changes_nothing(
+    hass: HomeAssistant, clock: Clock, panel: PanelClient, hass_storage: dict[str, Any]
+) -> None:
+    await tagged(hass, hass_storage, benchy=["Gift"])
+
+    errors = [
+        await panel.error(
+            "coinop/runs/tag",
+            run_ids=["benchy", "vase"],
+            add=["Spare"],
+            remove=["Gift"],
+        ),
+        await panel.error("coinop/runs/tag", run_ids=["benchy"], add=["Spare", " "]),
+        await panel.error("coinop/runs/tag", run_ids=["benchy"], remove=["Gift", ""]),
+        await panel.error("coinop/runs/tag", run_ids=["benchy", "benchy"], add=["A"]),
+    ]
+
+    assert [error["code"] for error in errors] == ["not_found"] + ["invalid_format"] * 3
+    assert run_tags(hass_storage) == {"benchy": ["Gift"]}
+    assert catalogue(hass_storage) == ["Gift"]
+
+
 async def set_new_run_tags(
     panel: PanelClient, device: ConfigSubentry, tags: list[str]
 ) -> Any:
