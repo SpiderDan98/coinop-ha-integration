@@ -191,6 +191,8 @@
   "form.dishwasher_product": "Spülmaschinenprodukt",
   "form.beverage_ingredient": "Getränkezutat",
   "form.other": "Sonstiges",
+  "run.add_tags": "Tags hinzufügen",
+  "run.edit_tags": "Tags bearbeiten",
   "run.tags": "Tags",
   "tags.add": "Tag hinzufügen…",
   "tags.remove": "{tag} entfernen",

@@ -191,6 +191,8 @@
   "form.dishwasher_product": "Dishwasher product",
   "form.beverage_ingredient": "Beverage ingredient",
   "form.other": "Other",
+  "run.add_tags": "Add Tags",
+  "run.edit_tags": "Edit Tags",
   "run.tags": "Tags",
   "tags.add": "Add a Tag…",
   "tags.remove": "Remove {tag}",

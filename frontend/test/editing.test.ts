@@ -17,6 +17,7 @@ const statementBackend = () =>
 const DIALOGS: [name: string, path: string, open: (panel: Element) => HTMLElement][] = [
   ["Manual Run", "/runs", (panel) => query(panel, "ha-button.manual-run")],
   ["a Run's fields", "/run/benchy", (panel) => query(panel, ".facts ha-icon-button.edit")],
+  ["a Run's Tags", "/run/benchy", (panel) => query(panel, ".facts ha-icon-button.add-tags")],
   ["a Line Item", "/run/benchy", (panel) => query(panel, ".item ha-icon-button.edit")],
   ["a new Material Line Item", "/run/benchy", (panel) => query(panel, "ha-button.add-material")],
   ["a new Other Line Item", "/run/benchy", (panel) => query(panel, "ha-button.add-other")],

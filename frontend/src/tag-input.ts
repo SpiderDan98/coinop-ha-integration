@@ -33,6 +33,11 @@ export class TagInput extends LitElement {
 
   @query("input") private input!: HTMLInputElement;
 
+  /** A dialog focuses its `[autofocus]` field before the field has rendered its input. */
+  override focus(options?: FocusOptions) {
+    void this.updateComplete.then(() => this.input.focus(options));
+  }
+
   /** What Enter or a click can add: matching Tags, then the typed text as a new one. */
   private options() {
     const typed = this.text.trim();

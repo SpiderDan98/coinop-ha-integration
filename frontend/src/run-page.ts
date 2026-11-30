@@ -151,6 +151,8 @@ const runDraft = (run: RunDetail, format: Format) => ({
   tags: run.tags,
 });
 
+const sameTags = (a: string[], b: string[]) => JSON.stringify(a) === JSON.stringify(b);
+
 /** What the edited fields change, and which of them hold no valid value. */
 const runChanges = (run: RunDetail, draft: ReturnType<typeof runDraft>, format: Format) => {
   const shown = fieldValues(run, format);
@@ -158,7 +160,7 @@ const runChanges = (run: RunDetail, draft: ReturnType<typeof runDraft>, format: 
     .filter((name) => draft[name] !== shown[name])
     .map((name) => [name, correction(name, draft[name], format)] as const);
   const changes: Parameters<typeof updateRun>[2] = Object.assign(
-    JSON.stringify(draft.tags) === JSON.stringify(run.tags) ? {} : { tags: draft.tags },
+    sameTags(draft.tags, run.tags) ? {} : { tags: draft.tags },
     ...corrections.map(([, change]) => change),
   );
   return { changes, invalid: corrections.filter(([, change]) => !change).map(([name]) => name) };
@@ -315,6 +317,8 @@ export class RunPage extends LitElement {
   @state() private deleting?: string;
   /** Set while the Run's dialog is open. */
   @state() private editing?: ReturnType<typeof runDraft>;
+  /** The Tags being edited while the Tags dialog is open. */
+  @state() private tagging?: string[];
   /** Set while a Line Item's dialog is open. */
   @state() private editingItem?: ReturnType<typeof itemDraft>;
   /** Set while the dialog for a new Line Item is open. */
@@ -378,7 +382,7 @@ export class RunPage extends LitElement {
   }
 
   private closeDialog() {
-    this.editing = this.editingItem = this.adding = this.deleting = undefined;
+    this.editing = this.editingItem = this.adding = this.deleting = this.tagging = undefined;
     this.checked = this.refused = false;
   }
 
@@ -388,6 +392,11 @@ export class RunPage extends LitElement {
     if (invalid.length) return;
     if (!Object.keys(changes).length) return this.closeDialog();
     void this.submit(updateRun(this.hass, this.runId, changes));
+  }
+
+  private saveTags(run: RunDetail, tags: string[]) {
+    if (sameTags(tags, run.tags)) return this.closeDialog();
+    void this.submit(updateRun(this.hass, this.runId, { tags }));
   }
 
   private saveItem(item: LineItem, draft: ReturnType<typeof itemDraft>) {
@@ -713,7 +722,18 @@ export class RunPage extends LitElement {
                 <dd class="part-count">${run.part_count}</dd>`
         }
         <dt>${t("run.tags")}</dt>
-        <dd class="tags row">${run.tags.length ? run.tags.map(tagChip) : none}</dd>
+        <dd class="tags row">
+          ${run.tags.length ? run.tags.map(tagChip) : none}
+          <ha-icon-button
+            class="add-tags"
+            .label=${t("run.add_tags")}
+            .path=${mdiPlus}
+            @click=${() => {
+              this.failed = undefined;
+              this.tagging = run.tags;
+            }}
+          ></ha-icon-button>
+        </dd>
         ${
           run.note
             ? html`<dt>${t("run.note")}</dt>
@@ -849,6 +869,7 @@ export class RunPage extends LitElement {
     const dialog = { t, busy: this.saving, onCancel: () => this.closeDialog() };
     const error = this.refused && t("run.save_failed");
     if (this.editing) return this.renderRunDialog(run, this.editing, { ...dialog, error }, format);
+    if (this.tagging) return this.renderTagsDialog(run, this.tagging, { ...dialog, error });
     const item = run.line_items.find(({ id }) => id === this.editingItem?.id);
     if (this.editingItem && item)
       return this.renderItemDialog(item, this.editingItem, { ...dialog, error }, format);
@@ -978,16 +999,47 @@ export class RunPage extends LitElement {
         )}
         ${field(
           t("run.tags"),
-          html`<coinop-tag-input
-            .hass=${this.hass}
-            .tags=${draft.tags}
-            .catalog=${this.tags}
-            .label=${t("run.tags")}
-            @tags-change=${(event: CustomEvent<string[]>) => set({ tags: event.detail })}
-          ></coinop-tag-input>`,
+          this.tagInput(t, draft.tags, (tags) => set({ tags })),
           { group: true },
         )}`,
     });
+  }
+
+  private renderTagsDialog(
+    run: RunDetail,
+    tags: string[],
+    dialog: Pick<Parameters<typeof formDialog>[0], "t" | "busy" | "error" | "onCancel">,
+  ) {
+    const { t } = dialog;
+    return formDialog({
+      ...dialog,
+      title: t("run.edit_tags"),
+      name: "tags-dialog",
+      onSubmit: () => this.saveTags(run, tags),
+      content: field(
+        t("run.tags"),
+        this.tagInput(t, tags, (tagging) => (this.tagging = tagging), true),
+        {
+          group: true,
+        },
+      ),
+    });
+  }
+
+  private tagInput(
+    t: Localize,
+    tags: string[],
+    onChange: (tags: string[]) => void,
+    autofocus = false,
+  ) {
+    return html`<coinop-tag-input
+      ?autofocus=${autofocus}
+      .hass=${this.hass}
+      .tags=${tags}
+      .catalog=${this.tags}
+      .label=${t("run.tags")}
+      @tags-change=${(event: CustomEvent<string[]>) => onChange(event.detail)}
+    ></coinop-tag-input>`;
   }
 
   private renderItemDialog(
@@ -1271,6 +1323,13 @@ export class RunPage extends LitElement {
       }
       .facts .tags {
         gap: 4px;
+      }
+      /* As tall as a chip, so the row keeps its height. */
+      .facts .add-tags {
+        --ha-icon-button-size: 24px;
+        --mdc-icon-size: 18px;
+        margin-block: -2px;
+        color: var(--secondary-text-color);
       }
       .facts .note {
         white-space: pre-wrap;

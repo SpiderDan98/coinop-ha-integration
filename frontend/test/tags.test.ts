@@ -466,6 +466,94 @@ describe("Tags on a Run", () => {
   });
 });
 
+describe("Adding Tags from the Run page", () => {
+  const UPDATE = "coinop/runs/update";
+  const plus = (panel: Element) => query(query(panel, ".facts .tags"), "ha-icon-button.add-tags");
+
+  it.each(["benchy", "cancelled"])("shows a plus beside the Tags of %s", async (run) => {
+    const panel = await mountPanel(recordedBackend(), { path: `/run/${run}` });
+
+    expect(plus(panel)).toHaveProperty("label", "Add Tags");
+  });
+
+  it("opens a dialog of the Tag field alone, focused and suggesting the Tags the Run lacks", async () => {
+    const panel = await mountPanel(recordedBackend(), { path: "/run/benchy" });
+
+    await click(panel, plus(panel));
+
+    const dialog = query(panel, ".tags-dialog");
+    const input = query(dialog, ".tag-input input");
+    expect(queryAll(dialog, "coinop-tag-input")).toHaveLength(1);
+    expect(input.getRootNode()).toHaveProperty("activeElement", input);
+    expect(chips(dialog)).toEqual(["Gift"]);
+    expect(queryAll(dialog, ".suggestion").map(text)).toEqual(["Cosplay helmet", "Spare parts"]);
+  });
+
+  it("saves the Tags picked there", async () => {
+    const backend = taggingBackend();
+    const panel = await mountPanel(backend, { path: "/run/benchy" });
+    await click(panel, plus(panel));
+
+    await click(panel, button(query(panel, ".tags-dialog"), "Spare parts"));
+    expect(backend.sent(UPDATE)).toEqual([]);
+    await click(panel, query(panel, ".tags-dialog ha-button.save"));
+
+    expect(backend.sent(UPDATE)).toEqual([
+      { type: UPDATE, run_id: "benchy", tags: ["Gift", "Spare parts"] },
+    ]);
+    expect(queryAll(panel, ".tags-dialog")).toEqual([]);
+    expect(chips(query(panel, ".facts"))).toEqual(["Gift", "Spare parts"]);
+  });
+
+  it("tags an open Run by typing a name, Enter, Enter", async () => {
+    const backend = taggingBackend();
+    const panel = await mountPanel(backend, { path: "/run/print-live" });
+    await click(panel, plus(panel));
+    const input = query(query(panel, ".tags-dialog"), ".tag-input input");
+
+    await fill(panel, input, "Prototype");
+    await press(panel, input, "Enter");
+    await press(panel, input, "Enter");
+
+    expect(backend.sent(UPDATE)).toEqual([
+      { type: UPDATE, run_id: "print-live", tags: ["Batch 7", "Prototype"] },
+    ]);
+    expect(chips(query(panel, ".facts"))).toEqual(["Batch 7", "Prototype"]);
+  });
+
+  it("sends nothing on Cancel, nor when saved unchanged", async () => {
+    const backend = taggingBackend();
+    const panel = await mountPanel(backend, { path: "/run/benchy" });
+
+    await click(panel, plus(panel));
+    await click(panel, button(query(panel, ".tags-dialog"), "Spare parts"));
+    await click(panel, query(panel, ".tags-dialog ha-button.cancel"));
+    expect(queryAll(panel, ".tags-dialog")).toEqual([]);
+    await click(panel, plus(panel));
+    expect(chips(query(panel, ".tags-dialog"))).toEqual(["Gift"]);
+    await click(panel, query(panel, ".tags-dialog ha-button.save"));
+
+    expect(queryAll(panel, ".tags-dialog")).toEqual([]);
+    expect(backend.sent(UPDATE)).toEqual([]);
+  });
+
+  it("keeps the dialog open with its Tags and says so when they could not be saved", async () => {
+    const backend = recordedBackend().reply(UPDATE, () => {
+      throw new WsError("invalid_format");
+    });
+    const panel = await mountPanel(backend, { path: "/run/benchy" });
+    await click(panel, plus(panel));
+
+    await click(panel, button(query(panel, ".tags-dialog"), "Spare parts"));
+    await click(panel, query(panel, ".tags-dialog ha-button.save"));
+
+    const dialog = query(panel, ".tags-dialog");
+    expect(text(query(dialog, ".error"))).toBe("This change could not be saved.");
+    expect(chips(dialog)).toEqual(["Gift", "Spare parts"]);
+    expect(chips(query(panel, ".facts"))).toEqual(["Gift"]);
+  });
+});
+
 describe("The Tag field", () => {
   const suggestions = (dialog: Element) => queryAll(dialog, ".suggestion").map(text);
   /** The Tag field of Benchy's dialog, which carries "Gift". */
