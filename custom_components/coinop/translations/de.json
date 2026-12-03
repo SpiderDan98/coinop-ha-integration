@@ -592,6 +592,9 @@
         "state_attributes": {
           "ends_at": {
             "name": "Endet um"
+          },
+          "pending": {
+            "name": "Noch nicht enthalten"
           }
         }
       },

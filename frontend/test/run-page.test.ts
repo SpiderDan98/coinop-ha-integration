@@ -149,6 +149,15 @@ describe("Run page", () => {
     );
   });
 
+  it("says that Material isn't included yet while its rest can't be told", async () => {
+    const backend = recordedBackend().reply(GET, () => ({ run: recorded.materialPending }));
+    const panel = await mountPanel(backend, { path: "/run/material-pending" });
+
+    expect(text(query(panel, ".totals .projection"))).toBe(
+      "Expected end Jan 15, 2026, 1:20 PM · Includes electricity · Material isn't included yet",
+    );
+  });
+
   it("shows no Projected Total for an ended Run", async () => {
     const panel = await mountPanel(recordedBackend(), { path: "/run/benchy" });
 
@@ -208,6 +217,16 @@ describe("Run page", () => {
     const pending = await mountPanel(backend, { path: "/run/drying" });
     expect(text(query(pending, ".totals .projection"))).toBe(
       "Voraussichtliches Ende 15.01.2026, 12:40 · Enthält Strom · Trocknen noch nicht enthalten",
+    );
+  });
+
+  it("says in German that Material isn't included yet", async () => {
+    const backend = recordedBackend({ language: "de" });
+    backend.reply(GET, () => ({ run: recorded.materialPending }));
+    const panel = await mountPanel(backend, { path: "/run/material-pending" });
+
+    expect(text(query(panel, ".totals .projection"))).toBe(
+      "Voraussichtliches Ende 15.01.2026, 13:20 · Enthält Strom · Material noch nicht enthalten",
     );
   });
 

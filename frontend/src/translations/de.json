@@ -43,6 +43,7 @@
   "projected_part.drying": "Trocknen",
   "projected_part.running_hours": "Betriebsstunden",
   "projected_pending.drying": "Trocknen noch nicht enthalten",
+  "projected_pending.material": "Material noch nicht enthalten",
   "run.cost_per_part": "Kosten pro Teil ({count})",
   "run.per_part": "{amount} pro Teil × {count}",
   "run.name": "Name",

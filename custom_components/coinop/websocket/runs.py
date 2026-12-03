@@ -9,7 +9,6 @@ Corrections never recompute a cost, except that a corrected Program re-applies
 its defaults (ADR 0002).
 """
 
-from collections.abc import Container
 from datetime import datetime
 from typing import Any, cast
 
@@ -115,10 +114,6 @@ def _line_item(run: Run, item: LineItem, decimals: int) -> dict[str, Any]:
     }
 
 
-def _in_order(parts: Container[ProjectedPart]) -> list[ProjectedPart]:
-    return [part for part in ProjectedPart if part in parts]
-
-
 def _detail(
     hass: HomeAssistant, run: Run, now: datetime, decimals: int
 ) -> dict[str, Any]:
@@ -133,8 +128,8 @@ def _detail(
         "line_items": [_line_item(run, item, decimals) for item in run.line_items],
         "images": [image_info(run, image) for image in run.images_in_order],
         "uploads": upload_rules(),
-        "projected_parts": _in_order(projection.rests),
-        "projected_pending": _in_order(projection.pending),
+        "projected_parts": ProjectedPart.in_order(projection.rests),
+        "projected_pending": ProjectedPart.in_order(projection.pending),
         "subtotals": {
             kind: float(
                 rounded_sum(

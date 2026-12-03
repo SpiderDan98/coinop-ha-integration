@@ -1358,18 +1358,24 @@ class DeviceTracker:
         hours = None if left is None else left.total_seconds() / 3600
         electricity = self._electricity_rest(run, now, left)
         price = self._electricity.price_now(run)
+        material = self._material_rest(run, now)
+        pending = {
+            ProjectedPart.DRYING: electricity.drying_pending,
+            ProjectedPart.MATERIAL: self._config.material is not None
+            and material is None,
+        }
         return project(
             {
                 ProjectedPart.ELECTRICITY: _priced(electricity.kwh, price),
                 ProjectedPart.WATER: self._water_rest(run),
-                ProjectedPart.MATERIAL: self._material_rest(run, now),
+                ProjectedPart.MATERIAL: material,
                 ProjectedPart.DRYING: _priced(electricity.drying_kwh, price),
                 ProjectedPart.RUNNING_HOURS: None
                 if hours is None
                 else running_hours_rest(run, hours),
             },
             None if left is None else now + left,
-            [ProjectedPart.DRYING] if electricity.drying_pending else [],
+            [part for part, is_pending in pending.items() if is_pending],
         )
 
     def _material_rest(self, run: Run, now: datetime) -> float | None:

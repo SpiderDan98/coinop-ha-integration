@@ -5,6 +5,7 @@ migrations); values are stored unrounded. Fields a newer minor version added
 are kept in `unknown` and written back unchanged.
 """
 
+from collections.abc import Container
 from dataclasses import dataclass, field, fields
 from datetime import datetime
 from enum import StrEnum
@@ -526,6 +527,10 @@ class ProjectedPart(StrEnum):
     MATERIAL = "material"
     DRYING = "drying"
     RUNNING_HOURS = "running_hours"
+
+    @classmethod
+    def in_order(cls, parts: Container[ProjectedPart]) -> list[ProjectedPart]:
+        return [part for part in cls if part in parts]
 
 
 @dataclass(frozen=True)

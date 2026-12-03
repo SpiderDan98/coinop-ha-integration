@@ -26,7 +26,7 @@ from .cost.rounding import currency_decimals
 from .cost.totals import run_totals
 from .device_config import Capability, DeviceConfig
 from .entity import DeviceEntity, unique_id
-from .models import Run
+from .models import ProjectedPart, Run
 from .run_book import RunBook
 from .runtime import CoinOpConfigEntry
 
@@ -216,7 +216,10 @@ class ProjectedRunCostSensor(DeviceSensor):
         run = self._book.open_run(self._device_id)
         if run is None or run.projection is None:
             return None
-        return {"ends_at": run.projection.ends_at}
+        return {
+            "ends_at": run.projection.ends_at,
+            "pending": ProjectedPart.in_order(run.projection.pending),
+        }
 
 
 class LastRunCostSensor(DeviceSensor):

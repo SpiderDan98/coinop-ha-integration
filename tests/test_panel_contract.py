@@ -38,6 +38,7 @@ from .stored import (
     stored_run,
 )
 from .test_ev_chargers import add_charger
+from .test_material_usage import set_usage
 from .test_other_devices import add_kiln, add_pump, fire
 from .test_other_doses import add_brew_kettle, add_soda_maker, carbonate, dose
 from .test_other_images_and_parts import (
@@ -50,7 +51,13 @@ from .test_other_jobs import add_cnc_router, cut
 from .test_other_programs import add_bread_maker, bake, set_bread_program
 from .test_other_water import add_irrigation, irrigate, set_valve_water
 from .test_projected_drying import add_drying_printer, draw, dry
-from .test_projected_total import set_remaining
+from .test_projected_total import (
+    PROGRESS,
+    add_metered_material_printer,
+    preheat_then_print,
+    set_progress,
+    set_remaining,
+)
 from .test_robotic_mowers import add_mower, mow
 from .test_runs import set_status
 from .test_spoolman import (
@@ -1636,3 +1643,20 @@ async def test_record_an_open_run_whose_ace_dries(
         item["id"]: f"drying-{item['kind']}" for item in learned["run"]["line_items"]
     }
     assert_recorded("runs-get-drying", stable_ids([learning, learned], ids))
+
+
+async def test_record_an_open_run_whose_material_rest_is_not_told_yet(
+    hass: HomeAssistant, clock: Clock, panel: PanelClient, hass_storage: dict[str, Any]
+) -> None:
+    await add_metered_material_printer(hass, panel, hass_storage, progress=PROGRESS)
+    await preheat_then_print(hass, clock)
+    await set_usage(hass, 1000)
+    await set_progress(hass, 4)
+    [run] = (await panel.call("coinop/runs/list"))["runs"]
+    pending = await panel.call("coinop/runs/get", run_id=run["id"])
+
+    ids = {run["id"]: "material-pending", run["device_id"]: "device-kobra"} | {
+        item["id"]: f"material-pending-{item['kind']}"
+        for item in pending["run"]["line_items"]
+    }
+    assert_recorded("runs-get-material-pending", stable_ids(pending, ids))

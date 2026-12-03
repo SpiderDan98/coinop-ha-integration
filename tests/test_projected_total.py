@@ -39,6 +39,11 @@ def projected(hass: HomeAssistant, entity_id: str = PROJECTED) -> State:
     return state
 
 
+async def projected_run(panel: PanelClient) -> dict[str, Any]:
+    [summary] = (await panel.call("coinop/runs/list"))["runs"]
+    return (await panel.call("coinop/runs/get", run_id=summary["id"]))["run"]
+
+
 async def add_metered_printer(hass: HomeAssistant, **options: Any) -> ConfigEntry:
     await set_meter(hass, 10.0)
     entry = await add_hub(hass)
@@ -75,6 +80,8 @@ async def test_a_metered_run_projects_its_rest_from_the_last_half_hours_power(
     state = projected(hass)
     assert float(state.state) == pytest.approx(0.24)
     assert state.attributes["ends_at"] == clock.now() + timedelta(hours=2)
+    # Without a Material used input, the Material to come is no part of it.
+    assert state.attributes["pending"] == []
     assert state.attributes["unit_of_measurement"] == "EUR"
     assert state.attributes["device_class"] == "monetary"
 
@@ -549,9 +556,9 @@ async def test_a_planned_mass_leaves_what_the_measured_length_weighs(
 
     # 1 m weighs 2.98 g of the 50 planned: 0.06 so far, 0.94 to come.
     assert float(projected(hass).state) == pytest.approx(1.00)
-    [summary] = (await panel.call("coinop/runs/list"))["runs"]
-    run = (await panel.call("coinop/runs/get", run_id=summary["id"]))["run"]
-    assert run["projected_parts"] == ["material"]
+    assert projected(hass).attributes["pending"] == []
+    run = await projected_run(panel)
+    assert (run["projected_parts"], run["projected_pending"]) == (["material"], [])
 
     # Past the plan, nothing more is to come.
     await set_usage(hass, 20000)
@@ -574,8 +581,7 @@ async def test_without_a_plan_the_material_to_come_follows_the_progress(
     await set_progress(hass, 25)
     # 0.06 for the first 25 %, three times that for the other 75.
     assert float(projected(hass).state) == pytest.approx(0.06 + 0.18)
-    [summary] = (await panel.call("coinop/runs/list"))["runs"]
-    run = (await panel.call("coinop/runs/get", run_id=summary["id"]))["run"]
+    run = await projected_run(panel)
     assert run["projected_parts"] == ["material"]
 
     await set_progress(hass, 100)
@@ -636,3 +642,48 @@ async def test_the_material_to_come_is_priced_like_the_loaded_slots_filament(
 
     # The Spoolman Filament's 0.05 a gram, not the default PLA's 0.02.
     assert float(projected(hass).state) == pytest.approx(0.15 + 0.30)
+
+
+async def add_metered_material_printer(
+    hass: HomeAssistant, panel: PanelClient, hass_storage: dict[str, Any], **inputs: Any
+) -> None:
+    """Metered at 0.30 a kWh with 2 h left, and Material used on the default PLA."""
+    place_materials(hass_storage, stored_material("pla"))
+    await set_meter(hass, 10.0)
+    await set_remaining(hass, 120)
+    await add_measuring_device(
+        hass,
+        panel,
+        source="energy",
+        meter={"entity_id": ENERGY},
+        price=0.30,
+        remaining_time=REMAINING,
+        **inputs,
+    )
+
+
+async def test_material_is_pending_until_the_progress_tells_its_rest(
+    hass: HomeAssistant, clock: Clock, panel: PanelClient, hass_storage: dict[str, Any]
+) -> None:
+    await add_metered_material_printer(hass, panel, hass_storage, progress=PROGRESS)
+    await preheat_then_print(hass, clock)
+    await set_usage(hass, 1000)
+    await set_progress(hass, 4)
+
+    # 0.15 so far and 2 h at 150 W, without the Material to come.
+    assert float(projected(hass).state) == pytest.approx(0.15 + 0.06 + 0.09)
+    assert projected(hass).attributes["pending"] == ["material"]
+    run = await projected_run(panel)
+    assert (run["projected_parts"], run["projected_pending"]) == (
+        ["electricity"],
+        ["material"],
+    )
+
+    await set_progress(hass, 25)
+    assert float(projected(hass).state) == pytest.approx(0.15 + 0.06 + 0.09 + 0.18)
+    assert projected(hass).attributes["pending"] == []
+    run = await projected_run(panel)
+    assert (run["projected_parts"], run["projected_pending"]) == (
+        ["electricity", "material"],
+        [],
+    )
