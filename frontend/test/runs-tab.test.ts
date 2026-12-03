@@ -61,6 +61,18 @@ describe("Runs tab", () => {
     expect(text(query(panel, ".tag-filter summary"))).toBe("No tag, Cosplay helmet, Gift");
   });
 
+  it("reads excluded Tags from the URL and writes them back", async () => {
+    const panel = await mountPanel(recordedBackend(), {
+      path: "/runs?tag=Gift&not_tag=Cosplay+helmet&sort=name&order=asc",
+    });
+
+    expect(names(panel)).toEqual(["Benchy"]);
+    await fill(panel, query(panel, ".outcome-filter"), "completed");
+    expect(url()).toBe(
+      "/coinop/runs?outcome=completed&tag=Gift&not_tag=Cosplay+helmet&sort=name&order=asc",
+    );
+  });
+
   it("writes each filter change to the URL, and back and forward step through them", async () => {
     const panel = await mountPanel(recordedBackend(), RUNS);
 

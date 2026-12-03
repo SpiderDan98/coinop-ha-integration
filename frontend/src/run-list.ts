@@ -1,8 +1,9 @@
 // The Runs tab's list: filters and the Runs as gallery or table, as this browser last
 // chose. Filter and selection belong to the Runs tab, which keeps the filter in the URL.
-import { mdiMagnify, mdiTableLarge, mdiViewGridOutline } from "@mdi/js";
-import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { mdiCloseBox, mdiMagnify, mdiTableLarge, mdiViewGridOutline } from "@mdi/js";
+import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { live } from "lit/directives/live.js";
 import { repeat } from "lit/directives/repeat.js";
 import type { Device, RunSummary } from "./api";
 import { formatter, type Format } from "./format";
@@ -419,19 +420,22 @@ export class RunList extends LitElement {
   private renderTagFilter(runs: RunSummary[], t: Localize) {
     const tags = sortTags([...new Set([...this.tags, ...runs.flatMap((run) => run.tags)])]);
     if (!tags.length && !this.filter.untagged) return nothing;
+    const { tags: included, notTags: excluded } = this.filter;
     const chosen = [
       ...(this.filter.untagged ? [t("runs.no_tag")] : []),
-      ...tags.filter((tag) => this.filter.tags.includes(tag)),
+      ...tags.filter((tag) => included.includes(tag)),
+      ...tags.filter((tag) => excluded.includes(tag)).map((tag) => t("runs.not_tag", { tag })),
     ];
+    // A Tag cycles: off, included, excluded, off.
     const toggle = (event: Event) => {
       const box = event.target as HTMLInputElement;
-      if (box.classList.contains("no-tag")) this.setFilter({ untagged: box.checked });
-      else
-        this.setFilter({
-          tags: box.checked
-            ? [...this.filter.tags, box.value]
-            : this.filter.tags.filter((tag) => tag !== box.value),
-        });
+      if (box.classList.contains("no-tag")) return this.setFilter({ untagged: box.checked });
+      const tag = box.value;
+      const others = (list: string[]) => list.filter((name) => name !== tag);
+      if (excluded.includes(tag)) this.setFilter({ notTags: others(excluded) });
+      else if (included.includes(tag))
+        this.setFilter({ tags: others(included), notTags: [...excluded, tag] });
+      else this.setFilter({ tags: [...included, tag] });
     };
     return html`<details
       class="tag-filter"
@@ -447,16 +451,20 @@ export class RunList extends LitElement {
             "runs.no_tag",
           )}</label
         >
-        ${tags.map(
-          (tag) =>
-            html`<label
-              ><input
-                type="checkbox"
-                .value=${tag}
-                .checked=${this.filter.tags.includes(tag)}
-              />${tag}</label
-            >`,
-        )}
+        ${tags.map((tag) => {
+          const out = excluded.includes(tag);
+          // live(): a click ticks the box before the filter decides, e.g. from excluded to off.
+          return html`<label class=${out ? "excluded" : ""}
+            ><input
+              type="checkbox"
+              class=${out ? "excluded" : ""}
+              .value=${tag}
+              .checked=${live(included.includes(tag) && !out)}
+              aria-label=${out ? t("runs.tag_excluded", { tag }) : nothing}
+            />${tag}</label
+          >`;
+        })}
+        <p class="muted small hint">${t("runs.tag_filter_hint")}</p>
       </div>
     </details>`;
   }
@@ -639,6 +647,35 @@ export class RunList extends LitElement {
         gap: 6px;
         align-items: center;
         white-space: nowrap;
+      }
+      .tag-filter label.excluded {
+        text-decoration: line-through;
+        color: var(--secondary-text-color);
+      }
+      /* A crossed box, unlike the tick and the Tags dialog's dash. */
+      .tag-filter input.excluded {
+        appearance: none;
+        flex: none;
+        width: 13px;
+        height: 13px;
+        margin: 3px 3px 3px 4px;
+        background-color: var(--error-color, #db4437);
+        mask: url("data:image/svg+xml,${unsafeCSS(
+            encodeURIComponent(
+              `<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 18 18"><path d="${mdiCloseBox}"/></svg>`,
+            ),
+          )}")
+          center / contain no-repeat;
+        cursor: pointer;
+      }
+      .tag-filter label:has(input.excluded:focus-visible) {
+        outline: 2px solid var(--primary-color);
+        outline-offset: 2px;
+        border-radius: 4px;
+      }
+      .tag-filter .hint {
+        margin: 4px 0 0;
+        white-space: normal;
       }
     `,
   ];

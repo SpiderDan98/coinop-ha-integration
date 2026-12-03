@@ -7,8 +7,8 @@ import { deviceName, runName } from "./run-parts";
 
 export const OUTCOME_FILTERS = ["open", ...OUTCOMES, "failed_cancelled"] as const;
 
-/** Tags match any of `tags`, or no Tag at all with `untagged`; `noProgram` matches the Runs
- * without a Program of the Devices that record one. */
+/** Tags match any of `tags`, or no Tag at all with `untagged`, and none of `notTags`;
+ * `noProgram` matches the Runs without a Program of the Devices that record one. */
 export const NO_FILTER = {
   name: "",
   deviceId: "",
@@ -16,6 +16,7 @@ export const NO_FILTER = {
   outcome: "" as "" | (typeof OUTCOME_FILTERS)[number],
   flagged: false,
   tags: [] as string[],
+  notTags: [] as string[],
   untagged: false,
   program: "",
   noProgram: false,
@@ -54,6 +55,7 @@ export function matches(
     ((!filter.tags.length && !filter.untagged) ||
       (filter.untagged && !run.tags.length) ||
       run.tags.some((tag) => filter.tags.includes(tag))) &&
+    !run.tags.some((tag) => filter.notTags.includes(tag)) &&
     (!filter.program || run.program === filter.program) &&
     (!filter.noProgram || (run.program === null && programmed(run, devices)))
   );
@@ -99,6 +101,7 @@ export function filterOf(search: string): Filter {
     outcome: OUTCOME_FILTERS.find((known) => known === outcome) ?? "",
     flagged: params.has("flagged"),
     tags: params.getAll("tag"),
+    notTags: params.getAll("not_tag"),
     untagged: params.has("untagged"),
     program: params.get("program") ?? "",
     noProgram: params.has("no_program"),
@@ -114,6 +117,7 @@ export function searchOf(filter: Partial<Filter>, sort = DEFAULT_SORT) {
   if (filter.outcome) params.set("outcome", filter.outcome);
   if (filter.flagged) params.set("flagged", "1");
   for (const tag of filter.tags ?? []) params.append("tag", tag);
+  for (const tag of filter.notTags ?? []) params.append("not_tag", tag);
   if (filter.untagged) params.set("untagged", "1");
   if (filter.program) params.set("program", filter.program);
   if (filter.noProgram) params.set("no_program", "1");

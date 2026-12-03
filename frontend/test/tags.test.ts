@@ -308,6 +308,11 @@ describe("Tags in the gallery", () => {
   const shown = (panel: Element) => queryAll(panel, ".tile .strong").map((name) => text(name));
   const tick = (panel: Element, selector: string, on = true) =>
     fill(panel, query(panel, `.tag-filter ${selector}`), on ? "on" : "off");
+  /** Clicks a Tag in the filter `times` times. */
+  const cycle = async (panel: Element, tag: string, times = 1) => {
+    for (let i = 0; i < times; i++)
+      await click(panel, query(panel, `.tag-filter input[value="${tag}"]`));
+  };
 
   it("shows up to two Tag chips per tile plus how many more", async () => {
     const backend = tagged({ benchy: ["Batch 7", "Cosplay helmet", "Gift", "Spare parts"] });
@@ -337,10 +342,70 @@ describe("Tags in the gallery", () => {
     await tick(panel, "input.no-tag");
     expect(shown(panel)).toEqual(["Untitled Run", "Helmet", "Benchy"]);
 
-    await tick(panel, `input[value="Gift"]`, false);
+    await cycle(panel, "Gift", 2);
     await tick(panel, `input[value="Cosplay helmet"]`);
     expect(shown(panel)).toEqual(["Untitled Run", "Helmet"]);
     expect(text(query(panel, ".tag-filter summary"))).toBe("No tag, Cosplay helmet");
+  });
+
+  it("excludes a Tag on its second click and lets go of it on the third", async () => {
+    const panel = await mountPanel(tagged({ benchy: ["Gift", "Paid"] }), { path: "/runs" });
+    const url = () => location.pathname + location.search;
+    const box = () => query(panel, `.tag-filter input[value="Paid"]`) as HTMLInputElement;
+
+    await cycle(panel, "Paid", 2);
+    expect(url()).toBe("/coinop/runs?not_tag=Paid");
+    expect(shown(panel)).toEqual(["Untitled Run", "Helmet"]);
+    expect(text(query(panel, ".tag-filter summary"))).toBe("not Paid");
+    expect(box().checked).toBe(false);
+    expect(box().getAttribute("aria-label")).toBe("Paid, excluded");
+    expect(box().closest("label")?.classList.contains("excluded")).toBe(true);
+
+    await cycle(panel, "Gift");
+    expect(url()).toBe("/coinop/runs?tag=Gift&not_tag=Paid");
+    expect(shown(panel)).toEqual(["Helmet"]);
+    expect(text(query(panel, ".tag-filter summary"))).toBe("Gift, not Paid");
+
+    await tick(panel, "input.no-tag");
+    expect(shown(panel)).toEqual(["Untitled Run", "Helmet"]);
+
+    await cycle(panel, "Paid");
+    expect(url()).toBe("/coinop/runs?tag=Gift&untagged=1");
+    expect(shown(panel)).toEqual(["Untitled Run", "Helmet", "Benchy"]);
+    expect(box().checked).toBe(false);
+    expect(box().hasAttribute("aria-label")).toBe(false);
+  });
+
+  it("reads excluded Tags from the URL, in German too", async () => {
+    const panel = await mountPanel(tagged({ benchy: ["Gift", "Paid"] }), {
+      path: "/runs?untagged=1&not_tag=Paid",
+    });
+    expect(shown(panel)).toEqual(["Untitled Run"]);
+
+    const german = await mountPanel(
+      recordedBackend({ language: "de" }).subscription("coinop/runs/subscribe", () => [
+        {
+          runs: recorded.snapshot.runs.map((run) =>
+            run.id === "benchy" ? { ...run, tags: ["Gift", "Paid"] } : run,
+          ),
+        },
+      ]),
+      { path: "/runs?tag=Gift&not_tag=Paid" },
+    );
+    expect(text(query(german, ".tag-filter summary"))).toBe("Gift, ohne Paid");
+    expect(text(query(german, ".tag-filter .hint"))).toBe(
+      "Ein zweiter Klick schließt einen Tag aus.",
+    );
+  });
+
+  it("selects only the ended Runs the exclusion leaves", async () => {
+    const panel = await mountPanel(tagged({ benchy: ["Gift", "Paid"] }), {
+      path: "/runs?not_tag=Paid",
+    });
+
+    await click(panel, query(panel, ".select-all"));
+
+    expect(text(query(panel, ".basket"))).toMatch(/^2 Runs .* Helmet, Untitled Run/);
   });
 
   it("combines the Tag filter with the Device filter", async () => {
@@ -672,7 +737,7 @@ describe("Tagging the selected Runs", () => {
         (candidate) => text(query(candidate, ".strong")) === name,
       );
       if (!tile) throw new Error(`no Run "${name}"`);
-      await fill(panel, query(tile, "input.pick"), "on");
+      await click(panel, query(tile, "input.pick"));
     }
   };
   /** Selects Benchy (Gift) and Helmet (Cosplay helmet, Gift) and opens "Tags…". */

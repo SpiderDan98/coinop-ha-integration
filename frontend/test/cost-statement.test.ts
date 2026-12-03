@@ -213,6 +213,24 @@ describe("Cost Statement title for one Tag", () => {
     expect(backend.sent(CREATE)[0]).toMatchObject({ title: null });
     expect(field(untagged, "title").placeholder).toBe("Cost Statement");
   });
+
+  it("isn't changed by excluded Tags", async () => {
+    const panel = await openDialog(recordedBackend(), { tags: ["Gift"] });
+    const exclude = async (tag: string, clicks: number) => {
+      await click(panel, query(panel, ".statement-dialog .cancel"));
+      for (let i = 0; i < clicks; i++)
+        await click(panel, query(panel, `.tag-filter input[value="${tag}"]`));
+      await click(panel, query(panel, ".basket .statement"));
+    };
+
+    await exclude("Cosplay helmet", 2);
+    expect(location.search).toBe("?tag=Gift&not_tag=Cosplay+helmet");
+    expect(field(panel, "title").placeholder).toBe("Cost Statement – Gift");
+
+    await exclude("Gift", 1);
+    expect(location.search).toBe("?not_tag=Cosplay+helmet&not_tag=Gift");
+    expect(field(panel, "title").placeholder).toBe("Cost Statement");
+  });
 });
 
 describe("Remembered export options", () => {
