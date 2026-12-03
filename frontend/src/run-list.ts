@@ -7,8 +7,9 @@ import { live } from "lit/directives/live.js";
 import { repeat } from "lit/directives/repeat.js";
 import type { Device, RunSummary } from "./api";
 import { formatter, type Format } from "./format";
-import { followLink, navigate, type HomeAssistant } from "./hass";
+import { followLink, inNewTab, navigate, type HomeAssistant } from "./hass";
 import { localize, type Localize } from "./localize";
+import { LongPress } from "./long-press";
 import { Pagination, pagerStyles } from "./pagination";
 import {
   DEFAULT_SORT,
@@ -62,16 +63,36 @@ export class RunList extends LitElement {
   private readonly pages = new Pagination(this);
   private all: RunSummary[] = [];
   private shown: RunSummary[] = [];
+  /** The Run last picked or unpicked, where a Shift+click range starts. */
+  private anchor?: string;
+
+  constructor() {
+    super();
+    new LongPress(this, "data-pick", (id) => {
+      const run = this.shown.find((candidate) => candidate.id === id);
+      if (run) this.pick(run, !this.selected.has(id), false);
+    });
+  }
 
   override connectedCallback() {
     super.connectedCallback();
     document.addEventListener("click", this.closeTagFilter);
+    this.addEventListener("mousedown", this.keepTextUnselected);
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
     document.removeEventListener("click", this.closeTagFilter);
+    this.removeEventListener("mousedown", this.keepTextUnselected);
   }
+
+  // Shift+click on a Run picks a range; left alone, the browser would select text too.
+  private keepTextUnselected = (event: MouseEvent) => {
+    const onRun = event
+      .composedPath()
+      .some((node) => node instanceof Element && node.hasAttribute("data-pick"));
+    if (event.shiftKey && onRun) event.preventDefault();
+  };
 
   private closeTagFilter = (event: Event) => {
     const details = this.renderRoot.querySelector<HTMLDetailsElement>("details.tag-filter");
@@ -108,10 +129,20 @@ export class RunList extends LitElement {
     }
   }
 
-  private toggle(run: RunSummary, on: boolean) {
+  /** Picks or unpicks a Run, or with `range` every final Run shown from the anchor to it. */
+  private pick(run: RunSummary, on: boolean, range: boolean) {
+    const from = range ? this.shown.findIndex((candidate) => candidate.id === this.anchor) : -1;
+    const to = this.shown.indexOf(run);
+    const runs =
+      from < 0 || to < 0
+        ? [run]
+        : this.shown.slice(Math.min(from, to), Math.max(from, to) + 1).filter(selectable);
+    this.anchor = run.id;
     const selected = new Set(this.selected);
-    if (on) selected.add(run.id);
-    else selected.delete(run.id);
+    for (const { id } of runs) {
+      if (on) selected.add(id);
+      else selected.delete(id);
+    }
     this.select(selected);
   }
 
@@ -188,7 +219,8 @@ export class RunList extends LitElement {
                         selectable(run)
                           ? {
                               selected: this.selected.has(run.id),
-                              toggle: (on) => this.toggle(run, on),
+                              picking: this.selected.size > 0,
+                              toggle: (on, range) => this.pick(run, on, range),
                             }
                           : undefined,
                       ),
@@ -253,34 +285,44 @@ export class RunList extends LitElement {
   private renderRow(run: RunSummary, t: Localize, format: Format) {
     const path = `${this.basePath}/run/${run.id}`;
     const selected = this.selected.has(run.id);
+    const pickable = selectable(run);
+    // While Runs are picked a click picks this one too, unless it asks for a new tab.
+    const picks = (event: MouseEvent) => pickable && this.selected.size > 0 && !inNewTab(event);
     const pick = html`<td class="pick-cell">
       ${
-        selectable(run)
+        pickable
           ? html`<input
               type="checkbox"
               class="pick"
               aria-label=${t("runs.select", { name: runName(run, t) })}
               .checked=${selected}
-              @change=${(event: Event) =>
-                this.toggle(run, (event.target as HTMLInputElement).checked)}
+              @click=${(event: MouseEvent) =>
+                this.pick(run, (event.target as HTMLInputElement).checked, event.shiftKey)}
             />`
           : nothing
       }
     </td>`;
-    const name = html`<a href=${path} @click=${followLink}>${runName(run, t)}</a>`;
-    // The whole row opens the Run; its link and checkbox cell act on their own.
+    const name = html`<a
+      href=${path}
+      @click=${(event: MouseEvent) => picks(event) || followLink(event)}
+      >${runName(run, t)}</a
+    >`;
+    // The whole row opens the Run, or picks it in the checkbox cell or while Runs are picked.
     const open = (event: MouseEvent) => {
-      const own = event
-        .composedPath()
-        .some(
-          (target) =>
-            target instanceof HTMLAnchorElement ||
-            (target instanceof HTMLElement && target.classList.contains("pick-cell")),
-        );
-      if (!own) navigate(path);
+      const within = (test: (target: EventTarget) => boolean) => event.composedPath().some(test);
+      if (within((target) => target instanceof HTMLInputElement)) return;
+      const inCell = within(
+        (target) => target instanceof HTMLElement && target.classList.contains("pick-cell"),
+      );
+      if (picks(event) || (pickable && inCell)) {
+        event.preventDefault();
+        this.pick(run, !selected, event.shiftKey);
+      } else if (!inCell && !within((target) => target instanceof HTMLAnchorElement))
+        navigate(path);
     };
+    const data = pickable ? run.id : nothing;
     if (this.narrow)
-      return html`<tr class="run ${selected ? "selected" : ""}" @click=${open}>
+      return html`<tr class="run ${selected ? "selected" : ""}" data-pick=${data} @click=${open}>
         ${pick}
         <td class="name">
           <div class="strong">${name}</div>
@@ -290,7 +332,7 @@ export class RunList extends LitElement {
         </td>
         <td class="num">${format.money(run.total)}</td>
       </tr>`;
-    return html`<tr class="run ${selected ? "selected" : ""}" @click=${open}>
+    return html`<tr class="run ${selected ? "selected" : ""}" data-pick=${data} @click=${open}>
       ${pick}
       <td class="cover">
         <coinop-run-image .hass=${this.hass} .src=${run.cover?.tile_url}></coinop-run-image>
@@ -521,6 +563,16 @@ export class RunList extends LitElement {
       }
       .pick-cell {
         width: 20px;
+      }
+      /* A long press picks the Run: no link preview or text selection on top. */
+      tr.run[data-pick] {
+        -webkit-touch-callout: none;
+      }
+      @media (hover: none) {
+        tr.run[data-pick] {
+          user-select: none;
+          -webkit-user-select: none;
+        }
       }
       .pick-cell .pick {
         width: 18px;

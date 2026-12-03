@@ -2,7 +2,7 @@
 import { css, html, nothing } from "lit";
 import type { Device, RunSummary } from "./api";
 import type { Format } from "./format";
-import { followLink, type HomeAssistant } from "./hass";
+import { followLink, inNewTab, type HomeAssistant } from "./hass";
 import type { Localize } from "./localize";
 import "./run-image";
 import { deviceName, flagLabel, outcomeChip, runName } from "./run-parts";
@@ -19,10 +19,18 @@ export function runTile(
     t,
     format,
   }: { hass: HomeAssistant; devices?: Device[]; basePath: string; t: Localize; format: Format },
-  pick?: { selected: boolean; toggle: (on: boolean) => void },
+  pick?: { selected: boolean; picking: boolean; toggle: (on: boolean, range: boolean) => void },
 ) {
-  return html`<div class="pick-tile ${pick?.selected ? "selected" : ""}">
-    <a class="tile" href="${basePath}/run/${run.id}" @click=${followLink}>
+  const click = (event: MouseEvent) => {
+    if (!pick?.picking || inNewTab(event)) return followLink(event);
+    event.preventDefault();
+    pick.toggle(!pick.selected, event.shiftKey);
+  };
+  return html`<div
+    class="pick-tile ${pick?.selected ? "selected" : ""}"
+    data-pick=${pick ? run.id : nothing}
+  >
+    <a class="tile" href="${basePath}/run/${run.id}" @click=${click}>
       <div class="image">
         <coinop-run-image .hass=${hass} .src=${run.cover?.tile_url}></coinop-run-image>
         ${
@@ -83,7 +91,8 @@ export function runTile(
             class="pick"
             aria-label=${t("runs.select", { name: runName(run, t) })}
             .checked=${pick.selected}
-            @change=${(event: Event) => pick.toggle((event.target as HTMLInputElement).checked)}
+            @click=${(event: MouseEvent) =>
+              pick.toggle((event.target as HTMLInputElement).checked, event.shiftKey)}
           />`
         : nothing
     }
@@ -104,6 +113,16 @@ export const tileStyles = css`
   .pick-tile {
     position: relative;
     border-radius: 12px;
+  }
+  /* A long press picks the Run: no link preview or text selection on top. */
+  .pick-tile[data-pick] {
+    -webkit-touch-callout: none;
+  }
+  @media (hover: none) {
+    .pick-tile[data-pick] {
+      user-select: none;
+      -webkit-user-select: none;
+    }
   }
   .pick-tile.selected {
     outline: 3px solid var(--primary-color);

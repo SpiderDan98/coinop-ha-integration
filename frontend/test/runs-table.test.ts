@@ -70,7 +70,7 @@ describe("Runs table", () => {
     await settle(panel);
 
     expect(queryAll(panel, "tr.run input.pick")).toHaveLength(3);
-    await fill(panel, query(row(panel, "Helmet"), "input.pick"), "on");
+    await click(panel, query(row(panel, "Helmet"), "input.pick"));
     expect(basket(panel)).toMatch(/^1 Run €0.30 Helmet/);
     expect(queryAll(panel, "tr.run.selected")).toHaveLength(1);
 
@@ -81,7 +81,7 @@ describe("Runs table", () => {
   it("keeps filter and selection when switching between gallery and table", async () => {
     const panel = await mountPanel(recordedBackend(), RUNS);
     await fill(panel, query(panel, ".outcome-filter"), "failed");
-    await fill(panel, query(panel, "input.pick"), "on");
+    await click(panel, query(panel, "input.pick"));
 
     await click(panel, view(panel, "table"));
 
@@ -181,7 +181,7 @@ describe("Sorting the Runs table", () => {
 
   it("keeps the filter and the selection", async () => {
     const panel = await inTable("/runs?outcome=failed_cancelled");
-    await fill(panel, query(row(panel, "Helmet"), "input.pick"), "on");
+    await click(panel, query(row(panel, "Helmet"), "input.pick"));
 
     await sortBy(panel, "Name");
 

@@ -44,8 +44,8 @@ async function openDialog(backend = recordedBackend(), { tags = [] as string[] }
   );
   for (const tag of tags)
     await fill(panel, query(panel, `.tag-filter input[value="${tag}"]`), "on");
-  await fill(panel, pick(panel, "Helmet"), "on");
-  await fill(panel, pick(panel, "Benchy"), "on");
+  await click(panel, pick(panel, "Helmet"));
+  await click(panel, pick(panel, "Benchy"));
   await click(panel, query(panel, ".basket .statement"));
   return panel;
 }

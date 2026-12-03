@@ -57,6 +57,9 @@ export function download(path: string) {
 }
 
 /** Follow a link inside HA unless the user wants it in a new tab or window. */
+/** Cmd/Ctrl+click, with which the browser opens a link in a new tab. */
+export const inNewTab = (event: MouseEvent) => event.metaKey || event.ctrlKey;
+
 export function followLink(event: MouseEvent) {
   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
     return;

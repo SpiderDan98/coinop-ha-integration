@@ -182,8 +182,8 @@ describe("Selection basket", () => {
     await settle(panel);
     expect(queryAll(panel, ".basket")).toHaveLength(0);
 
-    await fill(panel, pick(panel, "Helmet"), "on");
-    await fill(panel, pick(panel, "Benchy"), "on");
+    await click(panel, pick(panel, "Helmet"));
+    await click(panel, pick(panel, "Benchy"));
 
     expect(basket(panel)).toBe("2 Runs €1.16 Benchy, Helmet Cost Statement… Tags… Clear Delete");
     expect(queryAll(panel, ".pick-tile.selected")).toHaveLength(2);
@@ -211,14 +211,17 @@ describe("Selection basket", () => {
   });
 
   it("keeps filter and selection while a Run page is open", async () => {
-    const panel = await mountPanel(recordedBackend(), RUNS);
+    const backend = recordedBackend();
+    const panel = await mountPanel(backend, RUNS);
+    backend.push(SUBSCRIBE, started);
     await fill(panel, query(panel, ".name-filter"), "e");
-    await fill(panel, pick(panel, "Helmet"), "on");
+    await click(panel, pick(panel, "Helmet"));
 
-    await click(panel, query(panel, ".tile[href='/coinop/run/benchy']"));
+    // A Run still going can't be picked, so it opens even while Runs are picked.
+    await click(panel, query(panel, ".tile[href='/coinop/run/print-live']"));
     expect(queryAll(panel, ".basket")).toHaveLength(0);
     expect(query(panel, "a.tab.on").title).toBe("Runs");
-    expect(text(query(panel, ".title"))).toBe("Coin-op › Runs › Benchy");
+    expect(text(query(panel, ".title"))).toBe("Coin-op › Runs › Untitled Run");
     await click(panel, query(panel, ".title a.runs-link"));
 
     expect(location.pathname + location.search).toBe("/coinop/runs?q=e");
@@ -231,8 +234,8 @@ describe("Selection basket", () => {
       .reply("coinop/runs/delete_preview", () => recorded.deletePreview)
       .reply("coinop/runs/delete", () => recorded.deletePreview);
     const panel = await mountPanel(backend, RUNS);
-    await fill(panel, pick(panel, "Helmet"), "on");
-    await fill(panel, pick(panel, "Benchy"), "on");
+    await click(panel, pick(panel, "Helmet"));
+    await click(panel, pick(panel, "Benchy"));
 
     await click(panel, query(panel, ".basket .delete"));
     expect(backend.sent("coinop/runs/delete_preview")).toEqual([
@@ -260,7 +263,7 @@ describe("Selection basket", () => {
       throw new WsError("not_allowed");
     });
     const panel = await mountPanel(backend, RUNS);
-    await fill(panel, pick(panel, "Helmet"), "on");
+    await click(panel, pick(panel, "Helmet"));
 
     await click(panel, query(panel, ".basket .delete"));
 
