@@ -130,6 +130,8 @@ export interface RunDetail extends RunSummary {
     (typeof PROJECTED_PARTS)[number],
     keyof { [K in Key as K extends `projected_pending.${infer Part}` ? Part : never]: unknown }
   >[];
+  /** Whether a rest follows the Previous Run of the job the Run repeats. */
+  projected_from_previous: boolean;
   subtotals: Record<Kind, number>;
 }
 

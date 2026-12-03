@@ -37,6 +37,7 @@
   "run.projected": "≈ {amount}",
   "run.projected_end": "Voraussichtliches Ende {end}",
   "run.projected_parts": "Enthält {parts}",
+  "run.projected_from_previous": "Nach dem vorherigen Lauf dieses Jobs",
   "projected_part.electricity": "Strom",
   "projected_part.water": "Wasser",
   "projected_part.material": "Material",

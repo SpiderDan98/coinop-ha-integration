@@ -1,0 +1,103 @@
+{
+  "run": {
+    "id": "repeat",
+    "device_id": "device-kobra",
+    "device_name": "Kobra",
+    "name": "benchy",
+    "job_name": "benchy.gcode",
+    "started": "2026-01-15T11:05:00+00:00",
+    "last_seen": "2026-01-15T11:20:00+00:00",
+    "ended": null,
+    "outcome": null,
+    "end_reconstructed": false,
+    "start_reconstructed": false,
+    "finalised": false,
+    "pauses": [],
+    "flags": [],
+    "part_count": 1,
+    "note": null,
+    "tags": [],
+    "timelines": {
+      "electricity": {
+        "source": {
+          "source": "none"
+        },
+        "cost_source": null,
+        "prices": []
+      }
+    },
+    "average_powers": [
+      [
+        "2026-01-15T11:05:00+00:00",
+        null,
+        null
+      ]
+    ],
+    "usage": {
+      "at": "2026-01-15T11:20:00+00:00",
+      "value": 10.0,
+      "unit": "g"
+    },
+    "loaded_slots": [],
+    "line_items": [
+      {
+        "id": "repeat-material",
+        "kind": "material",
+        "label": null,
+        "material_id": "pla",
+        "material": {
+          "name": "PLA",
+          "type": "PLA",
+          "density": 1.24,
+          "diameter": 1.75,
+          "price_per_gram": 0.02
+        },
+        "measured": true,
+        "length": null,
+        "slots": [],
+        "share": null,
+        "template_id": null,
+        "basis": null,
+        "quantity": 10.0,
+        "unit": "g",
+        "unit_price": 0.02,
+        "amount": 0.2,
+        "method": null,
+        "segments": [],
+        "computed": null,
+        "locked": true,
+        "deletable": false
+      }
+    ],
+    "images": [],
+    "dried": null,
+    "cover_id": null,
+    "program": null,
+    "running_seconds": 900,
+    "total": 0.2,
+    "projected_total": 0.74,
+    "projected_end": null,
+    "cost_per_part": 0.2,
+    "cover": null,
+    "uploads": {
+      "limit": 10,
+      "types": [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+      ],
+      "max_bytes": 20971520
+    },
+    "projected_parts": [
+      "material"
+    ],
+    "projected_pending": [],
+    "projected_from_previous": true,
+    "subtotals": {
+      "electricity": 0.0,
+      "water": 0.0,
+      "material": 0.2,
+      "other": 0.0
+    }
+  }
+}

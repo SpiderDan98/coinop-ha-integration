@@ -228,10 +228,13 @@ def project(
     rests: Mapping[ProjectedPart, float | None],
     ends_at: datetime | None,
     pending: Iterable[ProjectedPart] = (),
+    from_previous: bool = False,
 ) -> Projection | None:
     """The rests that could be projected; None when none could, a rest of 0 counts."""
     projected = {part: rest for part, rest in rests.items() if rest is not None}
-    return Projection(projected, ends_at, frozenset(pending)) if projected else None
+    if not projected:
+        return None
+    return Projection(projected, ends_at, frozenset(pending), from_previous)
 
 
 def projected_total(run: Run, decimals: int) -> Decimal | None:

@@ -40,8 +40,13 @@ def projected(hass: HomeAssistant, entity_id: str = PROJECTED) -> State:
 
 
 async def projected_run(panel: PanelClient) -> dict[str, Any]:
-    [summary] = (await panel.call("coinop/runs/list"))["runs"]
-    return (await panel.call("coinop/runs/get", run_id=summary["id"]))["run"]
+    """The open Run's detail."""
+    runs = (await panel.call("coinop/runs/list"))["runs"]
+    [summary] = [run for run in runs if run["ended"] is None]
+    detail: dict[str, Any] = (
+        await panel.call("coinop/runs/get", run_id=summary["id"])
+    )["run"]
+    return detail
 
 
 async def add_metered_printer(hass: HomeAssistant, **options: Any) -> ConfigEntry:

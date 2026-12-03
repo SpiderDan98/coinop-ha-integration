@@ -73,6 +73,7 @@ import runsGetDrying from "./fixtures/backend/runs-get-drying.json";
 import runsGetElectricityNone from "./fixtures/backend/runs-get-electricity-none.json";
 import runsGetMaterialPending from "./fixtures/backend/runs-get-material-pending.json";
 import runsGetOther from "./fixtures/backend/runs-get-other.json";
+import runsGetRepeat from "./fixtures/backend/runs-get-repeat.json";
 import runsGetOtherDoses from "./fixtures/backend/runs-get-other-doses.json";
 import runsGetOtherImages from "./fixtures/backend/runs-get-other-images.json";
 import runsGetOtherJob from "./fixtures/backend/runs-get-other-job.json";
@@ -118,6 +119,9 @@ export const recorded = {
   /** `coinop/runs/get` of Kobra's open Run "material-pending" at 4 % Progress without a
    * Planned material input, so the Material to come is pending. */
   materialPending: runsGetMaterialPending.run as RunDetail,
+  /** `coinop/runs/get` of Kobra's open Run "repeat" of the job "benchy.gcode", whose
+   * Material to come follows the job's Previous Run "repeat-previous". */
+  repeat: runsGetRepeat.run as RunDetail,
   /** `coinop/aggregates/get` over the snapshot's Runs (all in January 2026), for each
    * grouping the Overview and Analysis ask for, then ungrouped for each selection of them
    * (`run_ids`, sorted). */

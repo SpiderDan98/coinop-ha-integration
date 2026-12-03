@@ -120,6 +120,7 @@
           "tile_url": "/api/coinop/runs/benchy/images/benchy-snapshot/tile"
         }
       ],
+      "dried": null,
       "cover_id": null,
       "program": null,
       "running_seconds": 4500,
@@ -145,6 +146,7 @@
       },
       "projected_parts": [],
       "projected_pending": [],
+      "projected_from_previous": false,
       "subtotals": {
         "electricity": 0.05,
         "water": 0.0,
@@ -249,6 +251,7 @@
           "tile_url": "/api/coinop/runs/helmet/images/helmet-snapshot/tile"
         }
       ],
+      "dried": null,
       "cover_id": null,
       "program": null,
       "running_seconds": 32400,
@@ -274,6 +277,7 @@
       },
       "projected_parts": [],
       "projected_pending": [],
+      "projected_from_previous": false,
       "subtotals": {
         "electricity": 0.3,
         "water": 0.0,
@@ -336,6 +340,7 @@
         }
       ],
       "images": [],
+      "dried": null,
       "cover_id": null,
       "program": null,
       "running_seconds": 1800,
@@ -355,6 +360,7 @@
       },
       "projected_parts": [],
       "projected_pending": [],
+      "projected_from_previous": false,
       "subtotals": {
         "electricity": 0.07,
         "water": 0.0,
@@ -498,6 +504,7 @@
         }
       ],
       "images": [],
+      "dried": null,
       "cover_id": null,
       "program": null,
       "running_seconds": 2700,
@@ -521,6 +528,7 @@
         "running_hours"
       ],
       "projected_pending": [],
+      "projected_from_previous": false,
       "subtotals": {
         "electricity": 0.03,
         "water": 0.0,

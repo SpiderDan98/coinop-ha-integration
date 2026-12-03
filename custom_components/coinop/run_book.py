@@ -12,7 +12,7 @@ from homeassistant.core import CALLBACK_TYPE, callback
 from homeassistant.util import dt as dt_util
 
 from .cost.totals import DeviceTotals, Totals
-from .models import Run
+from .models import Outcome, Run
 from .store import RunStore
 from .tags import retag
 
@@ -54,6 +54,24 @@ class RunBook:
                 if run.device_id == device_id and run.ended is None
             ),
             None,
+        )
+
+    def previous_run(self, run: Run) -> Run | None:
+        """The Repeat `run`'s Previous Run: its Device's Completed Run of the same
+        reported job that ended last."""
+        if run.job_name is None:
+            return None
+        return max(
+            (
+                other
+                for other in self._runs.values()
+                if other.device_id == run.device_id
+                and other.job_name == run.job_name
+                and other.outcome is Outcome.COMPLETED
+                and other.id != run.id
+            ),
+            key=lambda other: other.ended or other.started,
+            default=None,
         )
 
     def unfinalised(self, device_id: str) -> list[Run]:

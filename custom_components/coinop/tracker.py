@@ -1103,6 +1103,7 @@ class DeviceTracker:
         if run.paused:
             run.pauses[-1].end = at
         run.outcome = outcome
+        run.dried = self._drying.any_dried(run, at)
         self._refresh(run, at)
         if snapshot:
             self._images.async_run_ended(run)
@@ -1356,19 +1357,20 @@ class DeviceTracker:
         is unknown, and so is the expected end."""
         left = self._progress.time_left(run, now)
         hours = None if left is None else left.total_seconds() / 3600
-        electricity = self._electricity_rest(run, now, left)
+        previous = self._book.previous_run(run)
+        electricity = self._electricity_rest(run, now, left, previous)
         price = self._electricity.price_now(run)
-        material = self._material_rest(run, now)
+        material = self._material_rest(run, now, previous)
         pending = {
             ProjectedPart.DRYING: electricity.drying_pending,
             ProjectedPart.MATERIAL: self._config.material is not None
-            and material is None,
+            and material.amount is None,
         }
         return project(
             {
                 ProjectedPart.ELECTRICITY: _priced(electricity.kwh, price),
                 ProjectedPart.WATER: self._water_rest(run),
-                ProjectedPart.MATERIAL: material,
+                ProjectedPart.MATERIAL: material.amount,
                 ProjectedPart.DRYING: _priced(electricity.drying_kwh, price),
                 ProjectedPart.RUNNING_HOURS: None
                 if hours is None
@@ -1376,39 +1378,47 @@ class DeviceTracker:
             },
             None if left is None else now + left,
             [part for part, is_pending in pending.items() if is_pending],
+            material.from_previous or electricity.from_previous,
         )
 
-    def _material_rest(self, run: Run, now: datetime) -> float | None:
+    def _material_rest(
+        self, run: Run, now: datetime, previous: Run | None
+    ) -> MaterialRest:
         """What the Material still to come costs, priced like the measured Line
-        Items; None for a Run without a Material used input or a rest to tell."""
+        Items, with the Planned material, else the `previous` Run's usage as the
+        plan; no amount for a Run without a Material used input or a rest to tell."""
         if self._config.material is None:
-            return None
+            return MaterialRest()
         planned = self._config.planned_material
         reading = (
             usage_reading(self._hass.states.get(planned["entity_id"]), planned)
             if planned
             else None
         )
+        plan = None if reading is None else Usage(now, *reading)
+        previous_usage = None if previous is None else previous.usage
+        from_previous = plan is None and previous_usage is not None
+        plan = plan or previous_usage
         rest = material_rest(
             run.usage,
-            None if reading is None else Usage(now, *reading),
+            plan,
             self._progress.percent(run),
             [i for i in run.line_items if i.measured],
             now,
         )
         if rest is None:
-            return None
+            return MaterialRest()
         items = self._measured_items(run, now, rest)
         if any(item.quantity is None for item in items):
-            return None
-        return sum(item.amount for item in items)
+            return MaterialRest()
+        return MaterialRest(sum(item.amount for item in items), from_previous)
 
     def _electricity_rest(
-        self, run: Run, now: datetime, left: timedelta | None
+        self, run: Run, now: datetime, left: timedelta | None, previous: Run | None
     ) -> ElectricityRest:
         """The kWh still to come: from the Expected energy, else what the Program
-        default leaves, else the base power over the time left, and apart from it
-        the drying's."""
+        default leaves, else what the `previous` Run's kWh leave, else the base
+        power over the time left, and apart from the last two the drying's."""
         if (item := self._electricity.line_item(run)) is None:
             return ElectricityRest()
         if (expected := self._config.expected_energy) and (
@@ -1422,16 +1432,36 @@ class DeviceTracker:
             )
         if (default := self._default_rest(run, self._electricity)) is not None:
             return ElectricityRest(default)
-        if left is None or (power := self._base_power(run, now, item)) is None:
+        so_far = item.quantity or 0.0
+        if (previous_kwh := self._previous_kwh(item, previous)) is not None:
+            rest = ElectricityRest(total_rest(previous_kwh, so_far), from_previous=True)
+        elif left is None or (power := self._base_power(run, now, item)) is None:
             return ElectricityRest()
-        base = power * left.total_seconds() / 3_600_000
+        else:
+            rest = ElectricityRest(power * left.total_seconds() / 3_600_000)
         if not (drying_left := self._drying.left(now)):
-            return ElectricityRest(base)
-        if (drying_power := self._drying_power(run, now, item)) is None:
-            return ElectricityRest(base, drying_pending=True)
-        return ElectricityRest(
-            base, drying_power * drying_hours(left, drying_left) / 1000
+            return rest
+        if left is None or (drying_power := self._drying_power(run, now, item)) is None:
+            return rest._replace(drying_pending=True)
+        return rest._replace(
+            drying_kwh=drying_power * drying_hours(left, drying_left) / 1000
         )
+
+    def _previous_kwh(self, item: LineItem, previous: Run | None) -> float | None:
+        """The measured kWh of the `previous` Run as the open Run's total, if both
+        are measured and the previous Run didn't dry."""
+        if previous is None or item.method is not ConsumptionMethod.MEASURED:
+            return None
+        dried = previous.dried
+        if dried or (dried is None and self._config.drying):
+            return None
+        previous_item = self._electricity.line_item(previous)
+        if (
+            previous_item is None
+            or previous_item.method is not ConsumptionMethod.MEASURED
+        ):
+            return None
+        return previous_item.quantity
 
     def _drying_power(self, run: Run, now: datetime, item: LineItem) -> float | None:
         """The extra W a unit draws while drying: the Device's setting, else learned
@@ -1485,13 +1515,23 @@ class DeviceTracker:
         return None
 
 
+class MaterialRest(NamedTuple):
+    """What the Material still to come costs, None without one, and whether it
+    comes from the Previous Run."""
+
+    amount: float | None = None
+    from_previous: bool = False
+
+
 class ElectricityRest(NamedTuple):
     """The kWh still to come, None without one; apart from it the drying's, None
-    while no unit dries or its power is unknown, which `drying_pending` says."""
+    while no unit dries or its power is unknown, which `drying_pending` says;
+    `from_previous` whether the kWh come from the Previous Run."""
 
     kwh: float | None = None
     drying_kwh: float | None = None
     drying_pending: bool = False
+    from_previous: bool = False
 
 
 def _priced(amount: float | None, price: float) -> float | None:

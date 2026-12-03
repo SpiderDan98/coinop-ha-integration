@@ -112,6 +112,7 @@
       }
     ],
     "images": [],
+    "dried": false,
     "cover_id": null,
     "running_seconds": 5400,
     "total": 0.75,
@@ -130,6 +131,7 @@
     },
     "projected_parts": [],
     "projected_pending": [],
+    "projected_from_previous": false,
     "subtotals": {
       "electricity": 0.36,
       "water": 0.0,

@@ -38,6 +38,7 @@ from .stored import (
     stored_run,
 )
 from .test_ev_chargers import add_charger
+from .test_lifecycle import start_job
 from .test_material_usage import set_usage
 from .test_other_devices import add_kiln, add_pump, fire
 from .test_other_doses import add_brew_kettle, add_soda_maker, carbonate, dose
@@ -58,6 +59,7 @@ from .test_projected_total import (
     set_progress,
     set_remaining,
 )
+from .test_repeated_jobs import BENCHY, add_job_printer, print_job
 from .test_robotic_mowers import add_mower, mow
 from .test_runs import set_status
 from .test_spoolman import (
@@ -1660,3 +1662,24 @@ async def test_record_an_open_run_whose_material_rest_is_not_told_yet(
         for item in pending["run"]["line_items"]
     }
     assert_recorded("runs-get-material-pending", stable_ids(pending, ids))
+
+
+async def test_record_an_open_run_that_repeats_a_job(
+    hass: HomeAssistant, clock: Clock, panel: PanelClient, hass_storage: dict[str, Any]
+) -> None:
+    await add_job_printer(hass, panel, hass_storage)
+    await print_job(hass, clock, BENCHY, 37)
+    await set_usage(hass, 0, "g")
+    await start_job(hass, BENCHY)
+    await clock.advance(minutes=15)
+    await set_usage(hass, 10, "g")
+    runs = (await panel.call("coinop/runs/list"))["runs"]
+    [previous, run] = sorted(runs, key=lambda run: run["started"])
+    repeat = await panel.call("coinop/runs/get", run_id=run["id"])
+
+    ids = {
+        run["id"]: "repeat",
+        previous["id"]: "repeat-previous",
+        run["device_id"]: "device-kobra",
+    } | {item["id"]: f"repeat-{item['kind']}" for item in repeat["run"]["line_items"]}
+    assert_recorded("runs-get-repeat", stable_ids(repeat, ids))

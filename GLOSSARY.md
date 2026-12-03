@@ -114,6 +114,16 @@ The cost an open Run is expected to reach by its end: its cost so far plus the r
 _Avoid_: Estimate, forecast, preliminary price
 _German UI_: Voraussichtlich
 
+**Repeat**:
+A Run of a job its Device already ran to the end before: its job name, as the Device reported it (not the Run's editable name), is that of a Completed Run of the same Device. A Run without a reported job name is never one, and neither is a job whose name changed, such as a re-sliced file named after its slice time. A Repeat's Projected Total follows its Previous Run where nothing more direct tells the rest.
+_Avoid_: Reprint, rerun, duplicate
+_German UI_: Lauf dieses Jobs
+
+**Previous Run**:
+The Run a Repeat follows: of its Device's Completed Runs with the same job name, the one that ended last. Cancelled, Failed and Unknown Runs never are one, as they only used part of the job. Its measured Material used is the Repeat's plan when no Planned material reads one, and its kWh the Repeat's total when neither an Expected energy nor a Program Default gives one, but only if both Runs' electricity is measured and it didn't dry.
+_Avoid_: Last run, reference run, template run
+_German UI_: vorheriger Lauf
+
 **Markup**:
 A percentage added on top of a Cost Statement's total; never part of a Run's own costs.
 _Avoid_: Surcharge, margin

@@ -543,6 +543,8 @@ class Projection:
     # The parts that apply but can't be projected yet, such as drying before its
     # power is learned.
     pending: frozenset[ProjectedPart] = frozenset()
+    # Whether a rest comes from the Previous Run of the job the Run repeats.
+    from_previous: bool = False
 
 
 @dataclass
@@ -566,6 +568,8 @@ class Run:
     finalised; `stocks` what each Dose's stock input reported, by Dose id, too.
     `measured_doses` are the Doses whose stock input measured the Run (nothing used
     included), kept from finalisation on for a Program correction.
+    `dried` is whether any drying unit dried during the Run, None while unknown, as
+    for a Run stored before it was kept.
     `cover_id` is the image the user picked as Cover Image. `projection` is the
     open Run's Projected Total as last refreshed, never stored.
     """
@@ -598,6 +602,7 @@ class Run:
     loaded_slots: list[LoadedSlot] = field(default_factory=list)
     stocks: dict[str, Stock] = field(default_factory=dict)
     measured_doses: list[str] = field(default_factory=list)
+    dried: bool | None = None
     cover_id: str | None = None
     projection: Projection | None = field(default=None, compare=False, repr=False)
     unknown: dict[str, Any] = field(default_factory=dict, repr=False)
@@ -708,6 +713,7 @@ class Run:
             ),
             "line_items": [item.as_dict() for item in self.line_items],
             "images": [image.as_dict() for image in self.images],
+            "dried": self.dried,
             "cover_id": self.cover_id,
         }
 
@@ -753,6 +759,7 @@ class Run:
             measured_doses=list(data.get("measured_doses", [])),
             line_items=[LineItem.from_dict(item) for item in data["line_items"]],
             images=[RunImage.from_dict(image) for image in data.get("images", [])],
+            dried=data.get("dried"),
             cover_id=data.get("cover_id"),
             unknown=unknown_fields(cls, data),
         )

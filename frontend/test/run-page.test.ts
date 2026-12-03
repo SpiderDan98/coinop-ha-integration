@@ -158,6 +158,15 @@ describe("Run page", () => {
     );
   });
 
+  it("says when a rest follows the job's previous Run", async () => {
+    const backend = recordedBackend().reply(GET, () => ({ run: recorded.repeat }));
+    const panel = await mountPanel(backend, { path: "/run/repeat" });
+
+    expect(text(query(panel, ".totals .projection"))).toBe(
+      "Includes material · From this job's previous Run",
+    );
+  });
+
   it("shows no Projected Total for an ended Run", async () => {
     const panel = await mountPanel(recordedBackend(), { path: "/run/benchy" });
 
@@ -227,6 +236,16 @@ describe("Run page", () => {
 
     expect(text(query(panel, ".totals .projection"))).toBe(
       "Voraussichtliches Ende 15.01.2026, 13:20 · Enthält Strom · Material noch nicht enthalten",
+    );
+  });
+
+  it("says in German when a rest follows the job's previous Run", async () => {
+    const backend = recordedBackend({ language: "de" });
+    backend.reply(GET, () => ({ run: recorded.repeat }));
+    const panel = await mountPanel(backend, { path: "/run/repeat" });
+
+    expect(text(query(panel, ".totals .projection"))).toBe(
+      "Enthält Material · Nach dem vorherigen Lauf dieses Jobs",
     );
   });
 

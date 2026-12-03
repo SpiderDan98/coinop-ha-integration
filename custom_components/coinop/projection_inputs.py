@@ -184,6 +184,13 @@ class Drying:
             for unit, spans in self._spans.items()
         ]
 
+    def any_dried(self, run: Run, until: datetime) -> bool | None:
+        """Whether a unit dried in the open Run up to `until`; None if none was seen
+        drying but Coin-op didn't see all of it."""
+        if any(self.dried(run, until)):
+            return True
+        return None if self._known > run.started else False
+
     def unknown(self, run: Run) -> list[Span]:
         """The open Run's time before Coin-op saw every unit's state."""
         self.follow(run)

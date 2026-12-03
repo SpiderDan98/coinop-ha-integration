@@ -144,6 +144,7 @@
         }
       ],
       "images": [],
+      "dried": null,
       "cover_id": null
     },
     {
@@ -218,6 +219,7 @@
         }
       ],
       "images": [],
+      "dried": null,
       "cover_id": null
     }
   ],
@@ -304,6 +306,7 @@
         }
       ],
       "images": [],
+      "dried": null,
       "cover_id": null
     }
   ],

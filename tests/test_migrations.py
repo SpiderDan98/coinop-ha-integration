@@ -114,7 +114,7 @@ async def test_fields_added_by_a_newer_minor_version_are_kept(
     await set_status(hass, "finished")
 
     [kept] = [r for r in stored_runs(hass_storage) if r["id"] == run["id"]]
-    assert kept == run | {"start_reconstructed": False}
+    assert kept == run | {"start_reconstructed": False, "dried": None}
 
 
 def store_file(key: str, runs: list[dict[str, Any]]) -> dict[str, Any]:

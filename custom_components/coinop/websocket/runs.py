@@ -130,6 +130,7 @@ def _detail(
         "uploads": upload_rules(),
         "projected_parts": ProjectedPart.in_order(projection.rests),
         "projected_pending": ProjectedPart.in_order(projection.pending),
+        "projected_from_previous": projection.from_previous,
         "subtotals": {
             kind: float(
                 rounded_sum(
