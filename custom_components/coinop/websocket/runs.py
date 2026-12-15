@@ -1,6 +1,6 @@
 """Runs for the panel: the gallery list (live via subscription), one Run in full,
-and the user's corrections: fields, Flags, Tags of several Runs at once, "End Run now"
-and deletion.
+and the user's corrections: fields, Flags, Tags of several Runs at once, "End Run now",
+deletion and Merge.
 
 Summaries carry what a gallery tile shows (with its Cover Image); `get` returns
 the stored Run with amounts rounded to the currency, the derived subtotals and
@@ -32,6 +32,7 @@ from custom_components.coinop.cost.rounding import (
 from custom_components.coinop.cost.running_time import running_time
 from custom_components.coinop.device_config import Capability
 from custom_components.coinop.images import image_info, upload_rules
+from custom_components.coinop.merge import merge
 from custom_components.coinop.models import (
     ImageKind,
     LineItem,
@@ -459,6 +460,81 @@ async def _delete(
     connection.send_result(msg["id"], {"drop": drop})
 
 
+_MERGED_IDS = {vol.Required("run_ids"): vol.All([str], vol.Unique(), vol.Length(min=2))}
+
+
+def _mergeable(
+    connection: websocket_api.ActiveConnection, msg: dict[str, Any], coinop: CoinOp
+) -> list[Run] | None:
+    """The Runs `msg["run_ids"]` names, if they can be merged."""
+    if (runs := _named_runs(connection, msg, coinop)) is None:
+        return None
+    if refusal := _merge_refusal(runs, coinop.book.runs()):
+        connection.send_error(msg["id"], websocket_api.ERR_NOT_ALLOWED, refusal)
+        return None
+    return runs
+
+
+def _merge_refusal(runs: list[Run], every_run: list[Run]) -> str | None:
+    if len({run.device_id for run in runs}) > 1:
+        return "Only Runs of one Device merge"
+    if not all(run.finalised for run in runs):
+        return "End the Run before merging it"
+    first = min(run.started for run in runs)
+    last = max(run.started for run in runs)
+    ids = {run.id for run in runs}
+    if any(
+        run.device_id == runs[0].device_id
+        and run.id not in ids
+        and first <= run.started <= last
+        for run in every_run
+    ):
+        return "Another Run lies between the Runs"
+    return None
+
+
+@command({vol.Required("type"): "coinop/runs/merge_preview", **_MERGED_IDS})
+def _merge_preview(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    coinop: CoinOp,
+) -> None:
+    """The merged Run `merge` would make, for the confirmation."""
+    if (runs := _mergeable(connection, msg, coinop)) is None:
+        return
+    merged = merge(runs)
+    now, decimals = dt_util.utcnow(), _decimals(hass)
+    measures = run_measures([merged], now, decimals)
+    connection.send_result(
+        msg["id"],
+        {
+            "started": merged.started.isoformat(),
+            "ended": None if merged.ended is None else merged.ended.isoformat(),
+            "outcome": merged.outcome,
+            "running_seconds": round(running_time(merged, now).total_seconds()),
+            "total": measures["cost"],
+            "material_grams": measures["material_grams"],
+        },
+    )
+
+
+@command({vol.Required("type"): "coinop/runs/merge", **_MERGED_IDS})
+async def _merge(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    coinop: CoinOp,
+) -> None:
+    if (runs := _mergeable(connection, msg, coinop)) is None:
+        return
+    merged = merge(runs)
+    absorbed = [run for run in runs if run.id != merged.id]
+    await coinop.images.async_adopt(merged, absorbed)
+    await coinop.book.async_merge(merged, absorbed)
+    _send_run(hass, connection, msg["id"], merged)
+
+
 @command(
     {
         vol.Required("type"): "coinop/runs/tag",
@@ -496,5 +572,7 @@ COMMANDS = (
     _end,
     _delete_preview,
     _delete,
+    _merge_preview,
+    _merge,
     _tag,
 )

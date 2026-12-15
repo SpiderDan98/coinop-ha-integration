@@ -315,6 +315,8 @@ async def test_only_final_runs_that_exist_are_deleted(
         ("coinop/runs/end", {"run_id": "plate"}),
         ("coinop/runs/delete_preview", {"run_ids": ["plate"]}),
         ("coinop/runs/delete", {"run_ids": ["plate"]}),
+        ("coinop/runs/merge_preview", {"run_ids": ["plate", "bowl"]}),
+        ("coinop/runs/merge", {"run_ids": ["plate", "bowl"]}),
         *(
             (
                 f"coinop/line_items/{verb}",

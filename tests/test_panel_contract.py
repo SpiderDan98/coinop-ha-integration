@@ -965,6 +965,21 @@ async def test_record_what_deleting_a_run_drops(
     assert_recorded("runs-delete-preview", preview)
 
 
+async def test_record_what_merging_runs_makes(
+    hass: HomeAssistant, clock: Clock, panel: PanelClient, hass_storage: dict[str, Any]
+) -> None:
+    place_runs(hass_storage, *history())
+    await add_hub(hass)
+
+    preview = await panel.call(
+        "coinop/runs/merge_preview", run_ids=["benchy", "helmet"]
+    )
+    merged = await panel.call("coinop/runs/merge", run_ids=["benchy", "helmet"])
+
+    assert_recorded("runs-merge-preview", preview)
+    assert_recorded("runs-merge", merged)
+
+
 PANEL_GROUPINGS = [
     [],
     ["month"],

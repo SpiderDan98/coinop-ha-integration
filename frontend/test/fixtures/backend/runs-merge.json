@@ -1,0 +1,178 @@
+{
+  "run": {
+    "id": "benchy",
+    "device_id": "device-kobra",
+    "device_name": "Kobra",
+    "name": "Benchy",
+    "job_name": null,
+    "started": "2026-01-12T10:00:00+00:00",
+    "last_seen": null,
+    "ended": "2026-01-13T19:00:00+00:00",
+    "outcome": "failed",
+    "end_reconstructed": false,
+    "start_reconstructed": false,
+    "finalised": true,
+    "pauses": [
+      {
+        "start": "2026-01-12T11:15:00+00:00",
+        "end": "2026-01-13T10:00:00+00:00"
+      }
+    ],
+    "flags": [
+      "fault",
+      "material_missing"
+    ],
+    "part_count": 4,
+    "note": "Four on one plate",
+    "tags": [
+      "Gift",
+      "Cosplay helmet"
+    ],
+    "average_powers": [],
+    "usage": null,
+    "loaded_slots": [],
+    "line_items": [
+      {
+        "id": "electricity",
+        "kind": "electricity",
+        "label": null,
+        "material_id": null,
+        "material": null,
+        "measured": false,
+        "length": null,
+        "slots": [],
+        "share": null,
+        "template_id": null,
+        "basis": null,
+        "quantity": 1.23,
+        "unit": "kWh",
+        "unit_price": 0.28048780487804875,
+        "amount": 0.35,
+        "method": "estimated",
+        "segments": [
+          {
+            "start": "2026-01-12T10:00:00+00:00",
+            "end": "2026-01-12T11:15:00+00:00",
+            "kwh": 0.15,
+            "unit_price": 0.3
+          },
+          {
+            "start": "2026-01-13T10:00:00+00:00",
+            "end": "2026-01-13T16:00:00+00:00",
+            "kwh": 0.6,
+            "unit_price": 0.3
+          },
+          {
+            "start": "2026-01-13T16:00:00+00:00",
+            "end": "2026-01-13T19:00:00+00:00",
+            "kwh": 0.48,
+            "unit_price": 0.25
+          }
+        ],
+        "computed": null,
+        "locked": false,
+        "deletable": false
+      },
+      {
+        "id": "benchy-wear",
+        "kind": "other",
+        "label": "Nozzle wear",
+        "material_id": null,
+        "material": null,
+        "measured": false,
+        "length": null,
+        "slots": [],
+        "share": null,
+        "template_id": null,
+        "basis": null,
+        "quantity": 1,
+        "unit": "pcs",
+        "unit_price": 0.5,
+        "amount": 0.5,
+        "method": null,
+        "segments": [],
+        "computed": null,
+        "locked": false,
+        "deletable": true
+      },
+      {
+        "id": "helmet-filament",
+        "kind": "material",
+        "label": null,
+        "material_id": null,
+        "material": null,
+        "measured": true,
+        "length": 30000.0,
+        "slots": [],
+        "share": null,
+        "template_id": null,
+        "basis": null,
+        "quantity": null,
+        "unit": "g",
+        "unit_price": 0,
+        "amount": 0.0,
+        "method": null,
+        "segments": [],
+        "computed": null,
+        "locked": false,
+        "deletable": true
+      }
+    ],
+    "images": [
+      {
+        "id": "benchy-thumbnail",
+        "kind": "thumbnail",
+        "created": "2026-01-12T10:00:00+00:00",
+        "url": "/api/coinop/runs/benchy/images/benchy-thumbnail",
+        "tile_url": "/api/coinop/runs/benchy/images/benchy-thumbnail/tile"
+      },
+      {
+        "id": "benchy-snapshot",
+        "kind": "snapshot",
+        "created": "2026-01-12T11:15:00+00:00",
+        "url": "/api/coinop/runs/benchy/images/benchy-snapshot",
+        "tile_url": "/api/coinop/runs/benchy/images/benchy-snapshot/tile"
+      },
+      {
+        "id": "helmet-snapshot",
+        "kind": "snapshot",
+        "created": "2026-01-13T19:00:00+00:00",
+        "url": "/api/coinop/runs/benchy/images/helmet-snapshot",
+        "tile_url": "/api/coinop/runs/benchy/images/helmet-snapshot/tile"
+      }
+    ],
+    "dried": null,
+    "cover_id": null,
+    "program": null,
+    "running_seconds": 36900,
+    "total": 0.85,
+    "projected_total": null,
+    "projected_end": null,
+    "cost_per_part": 0.21,
+    "cover": {
+      "id": "benchy-thumbnail",
+      "kind": "thumbnail",
+      "created": "2026-01-12T10:00:00+00:00",
+      "url": "/api/coinop/runs/benchy/images/benchy-thumbnail",
+      "tile_url": "/api/coinop/runs/benchy/images/benchy-thumbnail/tile"
+    },
+    "uploads": {
+      "limit": 10,
+      "types": [
+        "image/jpeg",
+        "image/png",
+        "image/webp"
+      ],
+      "max_bytes": 20971520
+    },
+    "projected_parts": [],
+    "projected_pending": [],
+    "projected_from_previous": false,
+    "subtotals": {
+      "electricity": 0.35,
+      "water": 0.0,
+      "material": 0.0,
+      "other": 0.5
+    }
+  }
+}

@@ -133,6 +133,17 @@ class RunBook:
         for run in runs:
             self._announce(RunChange.DELETED, run)
 
+    async def async_merge(self, merged: Run, absorbed: list[Run]) -> None:
+        """Put `merged` in place of the Run with its id and delete the `absorbed`
+        Runs, in one write."""
+        for run in absorbed:
+            del self._runs[run.id]
+        self._runs[merged.id] = merged
+        await self._store.async_save_runs(r for r in self.runs() if r.finalised)
+        for run in absorbed:
+            self._announce(RunChange.DELETED, run)
+        self._announce(RunChange.UPDATED, merged)
+
     async def async_rename_device(self, device_id: str, name: str) -> None:
         """Keep every Run's Device name current, so removed Devices keep their last one."""
         renamed = [

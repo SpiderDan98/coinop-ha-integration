@@ -135,6 +135,12 @@ class ImageLibrary:
 
         return self._book.async_listen(on_change)
 
+    async def async_adopt(self, run: Run, others: list[Run]) -> None:
+        """Copy the files of the `others`' images to the Run, which takes them over."""
+        await self._hass.async_add_executor_job(
+            self._copy, [self._root / other.id for other in others], self._root / run.id
+        )
+
     async def async_remove_orphans(self) -> None:
         referenced = {
             run.id: {image.id for image in run.images} for run in self._book.runs()
@@ -159,6 +165,11 @@ class ImageLibrary:
         for image in images:
             for variant in VARIANTS:
                 self.path(run, image, variant).unlink(missing_ok=True)
+
+    def _copy(self, folders: list[Path], target: Path) -> None:
+        for folder in folders:
+            if folder.is_dir():
+                shutil.copytree(folder, target, dirs_exist_ok=True)
 
     def _remove_orphans(self, referenced: dict[str, set[str]]) -> None:
         if not self._root.is_dir():
