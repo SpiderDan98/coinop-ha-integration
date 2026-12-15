@@ -280,3 +280,80 @@ async def test_manual_line_items_of_every_run_are_kept_apart(
     [first, second] = run["line_items"]
     assert first["id"] != second["id"]
     assert run["total"] == 4.0
+
+
+async def test_no_measured_material_when_the_last_run_has_none(
+    hass: HomeAssistant, clock: Clock, panel: PanelClient, hass_storage: dict[str, Any]
+) -> None:
+    place_runs(
+        hass_storage,
+        stored_run("a", started=DAY_BEFORE, line_items=[measured_pla(30, slot=1)]),
+        stored_run("b", started=DAY_BEFORE + timedelta(hours=3), line_items=[]),
+    )
+    await add_hub(hass)
+
+    preview = await panel.call("coinop/runs/merge_preview", run_ids=["a", "b"])
+    run = (await panel.call("coinop/runs/merge", run_ids=["a", "b"]))["run"]
+
+    assert run["line_items"] == []
+    assert preview["material_grams"] == 0
+
+
+async def test_the_cover_comes_from_a_later_run_when_the_first_has_none_picked(
+    hass: HomeAssistant,
+    clock: Clock,
+    files: Path,
+    panel: PanelClient,
+    http: HttpClient,
+    hass_storage: dict[str, Any],
+) -> None:
+    place_runs(
+        hass_storage,
+        stored_run("a", started=DAY_BEFORE),
+        stored_run("b", started=DAY_BEFORE + timedelta(hours=2)),
+        stored_run("c", started=DAY_BEFORE + timedelta(hours=4)),
+    )
+    await add_hub(hass)
+    for run_id, picture_colour in (("a", "red"), ("b", "green"), ("c", "blue")):
+        await http.upload(f"/api/coinop/runs/{run_id}/images", picture(picture_colour))
+    [blue] = (await panel.call("coinop/runs/get", run_id="c"))["run"]["images"]
+    await panel.call("coinop/images/set_cover", run_id="c", image_id=blue["id"])
+
+    merged = (await panel.call("coinop/runs/merge", run_ids=["a", "b", "c"]))["run"]
+
+    assert merged["cover"]["id"] == blue["id"]
+
+
+async def test_dose_line_items_of_every_run_are_kept(
+    hass: HomeAssistant, clock: Clock, panel: PanelClient, hass_storage: dict[str, Any]
+) -> None:
+    def dose(item_id: str, amount: float) -> dict[str, Any]:
+        return line_item(
+            "material",
+            amount,
+            id=item_id,
+            unit="ml",
+            quantity=amount,
+            unit_price=1.0,
+            dose_id="detergent",
+            dose_source="stock_input",
+        )
+
+    place_runs(
+        hass_storage,
+        stored_run("a", started=DAY_BEFORE, line_items=[dose("dose-a", 0.5)]),
+        stored_run(
+            "b",
+            started=DAY_BEFORE + timedelta(hours=3),
+            line_items=[dose("dose-b", 0.7)],
+        ),
+    )
+    await add_hub(hass)
+
+    run = (await panel.call("coinop/runs/merge", run_ids=["a", "b"]))["run"]
+
+    assert [(i["id"], i["amount"]) for i in run["line_items"]] == [
+        ("dose-a", 0.5),
+        ("dose-b", 0.7),
+    ]
+    assert run["total"] == 1.2
