@@ -49,6 +49,11 @@ A Run's start or end that Coin-op worked out after the fact instead of seeing it
 _Avoid_: Estimated start, guessed end, inferred time
 _German UI_: Start rekonstruiert / Ende rekonstruiert
 
+**Merge**:
+Combining two or more adjacent ended Runs of one Device that recorded a single job, such as a print split by a lost connection, into the earliest of them; the others are deleted. Only their stored values are combined, nothing is recalculated (ADR 0011). A Run can't be split.
+_Avoid_: Join, combine
+_German UI_: Zusammenführen
+
 **Outcome**:
 How a Run ended: Completed, Cancelled, Failed or Unknown; a Run still going has no Outcome yet.
 _Avoid_: Result, status (for the ending)
