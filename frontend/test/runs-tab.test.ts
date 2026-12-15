@@ -185,7 +185,9 @@ describe("Selection basket", () => {
     await click(panel, pick(panel, "Helmet"));
     await click(panel, pick(panel, "Benchy"));
 
-    expect(basket(panel)).toBe("2 Runs €1.16 Benchy, Helmet Cost Statement… Tags… Clear Delete");
+    expect(basket(panel)).toBe(
+      "2 Runs €1.16 Benchy, Helmet Cost Statement… Tags… Merge Clear Delete",
+    );
     expect(queryAll(panel, ".pick-tile.selected")).toHaveLength(2);
     // The open Run can't be selected.
     expect(queryAll(panel, "input.pick")).toHaveLength(3);
@@ -268,5 +270,74 @@ describe("Selection basket", () => {
     await click(panel, query(panel, ".basket .delete"));
 
     expect(basket(panel)).toContain("The selected Runs could not be deleted.");
+  });
+
+  it("merges adjacent Runs of one Device after previewing the merged Run", async () => {
+    const backend = recordedBackend()
+      .reply("coinop/runs/merge_preview", () => recorded.mergePreview)
+      .reply("coinop/runs/merge", () => recorded.merge);
+    const panel = await mountPanel(backend, RUNS);
+    await click(panel, pick(panel, "Helmet"));
+    await click(panel, pick(panel, "Benchy"));
+
+    await click(panel, query(panel, ".basket .merge"));
+    expect(backend.sent("coinop/runs/merge_preview")).toEqual([
+      { type: "coinop/runs/merge_preview", run_ids: ["benchy", "helmet"] },
+    ]);
+    expect(text(query(panel, ".dialog"))).toBe(
+      "Merge 2 Runs? They become one Run, “Benchy”: Started Jan 12, 2026, 10:00 AM " +
+        "Ended Jan 13, 2026, 7:00 PM Running time 10 h 15 min Outcome Failed Total cost €0.85 " +
+        "Material used 0 g The other Runs are deleted. This cannot be undone. Cancel Merge",
+    );
+    await click(panel, query(panel, ".dialog .cancel"));
+    expect(backend.sent("coinop/runs/merge")).toEqual([]);
+
+    await click(panel, query(panel, ".basket .merge"));
+    await click(panel, query(panel, ".dialog .confirm"));
+
+    expect(backend.sent("coinop/runs/merge")).toEqual([
+      { type: "coinop/runs/merge", run_ids: ["benchy", "helmet"] },
+    ]);
+    expect(queryAll(panel, ".dialog, .basket")).toHaveLength(0);
+  });
+
+  it("merges only two or more adjacent Runs of one Device", async () => {
+    const backend = recordedBackend();
+    const panel = await mountPanel(backend, RUNS);
+    const mergeable = () => !(query(panel, ".basket .merge") as HTMLButtonElement).disabled;
+
+    await click(panel, pick(panel, "Benchy"));
+    expect(mergeable()).toBe(false);
+    await click(panel, pick(panel, "Untitled Run"));
+    // The Untitled Run is the other Device's.
+    expect(mergeable()).toBe(false);
+    await click(panel, pick(panel, "Untitled Run"));
+    await click(panel, pick(panel, "Helmet"));
+    expect(mergeable()).toBe(true);
+
+    for (const change of recorded.changes) backend.push(SUBSCRIBE, change);
+    await settle(panel);
+    await click(panel, query(panel, ".basket .clear"));
+    await click(panel, pick(panel, "Benchy"));
+    await click(panel, query(panel, "[data-pick=print-live] input.pick"));
+    // Helmet lies between Benchy and the Kobra's ended live Run.
+    expect(basket(panel)).toMatch(/^2 Runs/);
+    expect(mergeable()).toBe(false);
+    await click(panel, pick(panel, "Helmet"));
+    expect(mergeable()).toBe(true);
+  });
+
+  it("says when the selection can't be merged", async () => {
+    const backend = recordedBackend().reply("coinop/runs/merge_preview", () => {
+      throw new WsError("not_allowed");
+    });
+    const panel = await mountPanel(backend, RUNS);
+    await click(panel, pick(panel, "Helmet"));
+    await click(panel, pick(panel, "Benchy"));
+
+    await click(panel, query(panel, ".basket .merge"));
+
+    expect(queryAll(panel, ".dialog")).toHaveLength(0);
+    expect(basket(panel)).toContain("The selected Runs could not be merged.");
   });
 });

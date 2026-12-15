@@ -27,6 +27,23 @@ export type Filter = typeof NO_FILTER;
 /** Only final Runs go into a Cost Statement or can be deleted. */
 export const selectable = (run: RunSummary) => run.finalised;
 
+/** Two or more final Runs of one Device with no other of its Runs starting between them. */
+export const mergeable = (selected: RunSummary[], runs: Iterable<RunSummary>) => {
+  const [first] = selected;
+  if (selected.length < 2 || !selected.every((run) => run.finalised)) return false;
+  if (selected.some((run) => run.device_id !== first.device_id)) return false;
+  const starts = selected.map((run) => run.started).sort();
+  const [earliest, latest] = [starts[0], starts.at(-1) ?? ""];
+  const ids = new Set(selected.map((run) => run.id));
+  return ![...runs].some(
+    (run) =>
+      run.device_id === first.device_id &&
+      !ids.has(run.id) &&
+      run.started >= earliest &&
+      run.started <= latest,
+  );
+};
+
 /** A Run of a Device that records Programs, or one that has a Program. */
 export const programmed = (run: RunSummary, devices?: Device[]) =>
   run.program !== null ||

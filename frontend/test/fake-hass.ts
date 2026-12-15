@@ -67,6 +67,8 @@ import materialsCreateOther from "./fixtures/backend/materials-create-other.json
 import materialsTypes from "./fixtures/backend/materials-types.json";
 import runsCreate from "./fixtures/backend/runs-create.json";
 import runsDeletePreview from "./fixtures/backend/runs-delete-preview.json";
+import runsMerge from "./fixtures/backend/runs-merge.json";
+import runsMergePreview from "./fixtures/backend/runs-merge-preview.json";
 import runsGet from "./fixtures/backend/runs-get.json";
 import runsGetCoffeeMachine from "./fixtures/backend/runs-get-coffee-machine.json";
 import runsGetDrying from "./fixtures/backend/runs-get-drying.json";
@@ -139,6 +141,10 @@ export const recorded = {
   statementCreate: costStatementCreate,
   /** `coinop/runs/delete_preview` for "helmet". */
   deletePreview: runsDeletePreview as { drop: Totals },
+  /** `coinop/runs/merge_preview` and `coinop/runs/merge` of "benchy" and "helmet": Benchy
+   * from Benchy's start to Helmet's end, Failed, €0.85. */
+  mergePreview: runsMergePreview,
+  merge: runsMerge as { run: RunDetail },
   /** The upload of one photo to "benchy", and of ten more, refused. */
   upload: imagesUpload as { images: RunImage[] },
   uploadTooMany: imagesUploadTooMany,

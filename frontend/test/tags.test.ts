@@ -767,7 +767,7 @@ describe("Tagging the selected Runs", () => {
   it("opens from the basket with each Tag of the selection ticked or dashed", async () => {
     const { panel, dialog } = await openTags();
 
-    expect(text(query(panel, ".basket .actions"))).toBe("Cost Statement… Tags… Clear Delete");
+    expect(text(query(panel, ".basket .actions"))).toBe("Cost Statement… Tags… Merge Clear Delete");
     expect(dialog).toHaveProperty("label", "Tags of 2 Runs");
     expect(queryAll(dialog, ".current .check").map(text)).toEqual([
       "Cosplay helmet 1 of 2",

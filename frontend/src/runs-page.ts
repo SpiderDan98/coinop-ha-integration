@@ -3,12 +3,22 @@
 // visit to a Run page.
 import { LitElement, css, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { deleteRuns, previewDelete, type Device, type RunSummary, type Totals } from "./api";
+import {
+  deleteRuns,
+  mergeRuns,
+  previewDelete,
+  previewMerge,
+  type Device,
+  type RunSummary,
+  type Totals,
+} from "./api";
+import { confirmDialog } from "./dialog";
 import { formatter, type Format } from "./format";
 import { navigate, type HomeAssistant } from "./hass";
 import { localize, type Localize } from "./localize";
 import {
   DEFAULT_SORT,
+  mergeable,
   NO_FILTER,
   runsPath,
   selectable,
@@ -38,7 +48,9 @@ export class RunsPage extends LitElement {
   @state() private selected: ReadonlySet<string> = new Set();
   /** Set while the delete confirmation is open. */
   @state() private drop?: Totals;
-  @state() private deleteFailed = false;
+  /** Set while the merge confirmation is open. */
+  @state() private merged?: Awaited<ReturnType<typeof previewMerge>>;
+  @state() private failed?: "basket.delete_failed" | "basket.merge_failed";
   @state() private exporting = false;
   @state() private tagging = false;
   private readonly basketTotal = new RunsTotal(this);
@@ -64,14 +76,14 @@ export class RunsPage extends LitElement {
   }
 
   private async confirmDelete() {
-    this.deleteFailed = false;
+    this.failed = undefined;
     try {
       this.drop = await previewDelete(
         this.hass,
         this.selectedRuns().map((run) => run.id),
       );
     } catch {
-      this.deleteFailed = true;
+      this.failed = "basket.delete_failed";
     }
   }
 
@@ -83,9 +95,66 @@ export class RunsPage extends LitElement {
       );
       this.selected = new Set();
     } catch {
-      this.deleteFailed = true;
+      this.failed = "basket.delete_failed";
     }
     this.drop = undefined;
+  }
+
+  private async confirmMerge() {
+    this.failed = undefined;
+    try {
+      this.merged = await previewMerge(
+        this.hass,
+        this.selectedRuns().map((run) => run.id),
+      );
+    } catch {
+      this.failed = "basket.merge_failed";
+    }
+  }
+
+  private async merge() {
+    try {
+      await mergeRuns(
+        this.hass,
+        this.selectedRuns().map((run) => run.id),
+      );
+      this.selected = new Set();
+    } catch {
+      this.failed = "basket.merge_failed";
+    }
+    this.merged = undefined;
+  }
+
+  private renderMerge(
+    runs: RunSummary[],
+    merged: NonNullable<RunsPage["merged"]>,
+    t: Localize,
+    format: Format,
+  ) {
+    const rows = [
+      [t("run.started"), format.dateTime(merged.started)],
+      [t("run.ended"), format.dateTime(merged.ended)],
+      [t("run.running_time"), format.duration(merged.running_seconds)],
+      [t("run.outcome"), t(`outcome.${merged.outcome ?? "unknown"}`)],
+      [t("sensor.total_cost"), format.money(merged.total)],
+      [t("sensor.material_used"), format.quantity(merged.material_grams, "g")],
+    ];
+    return confirmDialog({
+      t,
+      title: t("merge.title", { count: runs.length }),
+      content: html`<p>${t("merge.into", { name: runName(runs[0], t) })}</p>
+        <dl>
+          ${rows.map(
+            ([label, value]) =>
+              html`<dt>${label}</dt>
+                <dd class="num">${value}</dd>`,
+          )}
+        </dl>
+        <p class="muted small">${t("merge.warning")}</p>`,
+      confirm: t("merge.confirm"),
+      onCancel: () => (this.merged = undefined),
+      onConfirm: () => void this.merge(),
+    });
   }
 
   override render() {
@@ -137,6 +206,7 @@ export class RunsPage extends LitElement {
             })
           : nothing
       }
+      ${this.merged && selected.length ? this.renderMerge(selected, this.merged, t, format) : nothing}
     `;
   }
 
@@ -157,6 +227,13 @@ export class RunsPage extends LitElement {
           ${t("basket.tags")}
         </ha-button>
         <ha-button
+          class="small merge"
+          ?disabled=${!mergeable(runs, this.runs.values())}
+          @click=${this.confirmMerge}
+        >
+          ${t("basket.merge")}
+        </ha-button>
+        <ha-button
           class="small clear"
           appearance="plain"
           @click=${() => (this.selected = new Set())}
@@ -172,7 +249,7 @@ export class RunsPage extends LitElement {
           ${t("basket.delete")}
         </ha-button>
       </div>
-      ${this.deleteFailed ? html`<p class="error small">${t("basket.delete_failed")}</p>` : nothing}
+      ${this.failed ? html`<p class="error small">${t(this.failed)}</p>` : nothing}
     </aside>`;
   }
 
