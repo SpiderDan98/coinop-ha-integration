@@ -518,14 +518,14 @@ async def a_cancelled_job(
     await hass.async_block_till_done()
 
 
-async def a_job_started_while_another_is_paused(
+async def a_job_started_after_a_status_gap(
     hass: HomeAssistant, clock: Clock, panel: PanelClient, twins: Twins
 ) -> None:
     """The next job closes the first one's Run and opens its own."""
     await start_printers(hass, "benchy.gcode")
     await clock.advance(minutes=30)
     await set_usage(hass, 500)
-    await set_printers(hass, "paused")
+    await set_printers(hass, STATE_UNAVAILABLE)
     await start_printers(hass, "cube.gcode")
     await clock.advance(minutes=30)
     await set_usage(hass, 200)
@@ -642,7 +642,7 @@ TO_FILL_IN = ("material", None, None, 0)
             None,
             "pla",
             True,
-            a_job_started_while_another_is_paused,
+            a_job_started_after_a_status_gap,
             [[], []],
             [
                 [
@@ -656,7 +656,7 @@ TO_FILL_IN = ("material", None, None, 0)
             ],
             [["thumbnail"], ["thumbnail", "snapshot"]],
             ["started", "ended", "started", "ended"],
-            id="a job started while another is paused",
+            id="a job started after a Status gap",
         ),
         pytest.param(
             [PLA],

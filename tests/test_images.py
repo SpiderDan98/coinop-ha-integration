@@ -22,7 +22,7 @@ from .images import (
     picture,
 )
 from .test_device_flow import suggested
-from .test_lifecycle import JOB, at, start_coinop, start_job, stop_coinop
+from .test_lifecycle import JOB, PROGRESS, at, start_coinop, start_job, stop_coinop
 from .test_runs import NO_MATERIAL, set_status, stored_runs
 from .websocket import PanelClient
 
@@ -424,11 +424,12 @@ async def test_no_snapshot_for_a_run_closed_by_the_next_job(
 ) -> None:
     camera = await add_camera(hass, picture("blue"))
     entry = await add_hub(hass)
-    await add_device(hass, entry, job=JOB, camera=CAMERA)
+    await add_device(hass, entry, job=JOB, progress=PROGRESS, camera=CAMERA)
     await start_job(hass, "benchy.gcode")
     await clock.advance(minutes=30)
     await set_status(hass, "paused")
 
+    hass.states.async_set(PROGRESS, "0")
     await start_job(hass, "cube.gcode")
 
     assert len((await panel.call("coinop/runs/list"))["runs"]) == 2

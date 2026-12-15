@@ -60,6 +60,7 @@ from .device_inputs import (
     expected_kwh,
     input_time,
     input_value,
+    progress_reading,
     slot_colour,
     slot_number,
     stock_reading,
@@ -723,6 +724,7 @@ class DeviceTracker:
             and target is Target.RUNNING
             and None not in (job_name, run.job_name)
             and job_name != run.job_name
+            and (not run.paused or self._started_over())
         ):
             run.end_reconstructed = True
             # The camera already shows the next print.
@@ -777,6 +779,15 @@ class DeviceTracker:
             run.name = job_title(job_name)
         run.job_name = job_name
         self._book.async_update(run)
+
+    def _started_over(self) -> bool:
+        """Some integrations report another job name for a print resumed from a
+        pause; only Progress back below 1 % tells it really started over."""
+        progress = self._config.progress_entity_id
+        percent = (
+            progress_reading(self._hass.states.get(progress)) if progress else None
+        )
+        return percent is not None and percent < 1
 
     def _job_name(self) -> str | None:
         if (entity_id := self._config.job_entity_id) is None:
