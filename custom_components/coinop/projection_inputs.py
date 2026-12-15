@@ -55,6 +55,10 @@ class Progress:
         """The open Run's Progress."""
         if (held := self._held_now(run)) and held.percent is not None:
             return held.percent
+        return self.live()
+
+    def live(self) -> float | None:
+        """The Progress input's reading now, never held."""
         progress = self._config.progress_entity_id
         return progress_reading(self._hass.states.get(progress)) if progress else None
 

@@ -454,25 +454,44 @@ async def test_a_paused_print_with_another_job_closes_when_last_seen_running(
     assert kwh(benchy) == pytest.approx(0.105)
 
 
+RESUMED = MAPPING | {"running": ["printing", "resumed"]}
+
+
+async def pause_in_benchy(hass: HomeAssistant, clock: Clock, *, gap: bool) -> None:
+    """benchy.gcode.3mf printing an hour, then paused for 20 minutes, the last 10 of
+    them, with `gap`, without a Status."""
+    await start_job(hass, "benchy.gcode.3mf")
+    await clock.advance(hours=1)
+    await set_status(hass, "paused")
+    await clock.advance(minutes=10)
+    if gap:
+        await set_status(hass, STATE_UNAVAILABLE)
+    await clock.advance(minutes=10)
+
+
+@pytest.mark.parametrize("gap", [False, True])
 async def test_a_paused_print_resumed_under_another_job_name_continues_its_run(
-    hass: HomeAssistant, clock: Clock, hass_storage: dict[str, Any]
+    hass: HomeAssistant, clock: Clock, hass_storage: dict[str, Any], gap: bool
 ) -> None:
     entry = await add_hub(hass)
-    await add_device(hass, entry, job=JOB, progress=PROGRESS)
+    await add_device(hass, entry, mapping=RESUMED, job=JOB, progress=PROGRESS)
     hass.states.async_set(PROGRESS, "0")
     await start_job(hass, "benchy.gcode.3mf")
     await clock.advance(hours=1)
     hass.states.async_set(PROGRESS, "39")
     await set_status(hass, "paused")
     await clock.advance(minutes=10)
+    if gap:
+        await set_status(hass, STATE_UNAVAILABLE)
+    await clock.advance(minutes=10)
 
     hass.states.async_set(JOB, ".3mf_temp/benchy.gcode")
-    await set_status(hass, "printing")
+    await set_status(hass, "resumed")
     await clock.advance(hours=1)
     await set_status(hass, "finished")
 
     [run] = stored_runs(hass_storage)
-    assert (run["started"], run["ended"]) == (at(), at(minutes=130))
+    assert (run["started"], run["ended"]) == (at(), at(minutes=140))
     assert (run["job_name"], run["outcome"]) == ("benchy.gcode.3mf", "completed")
 
 
@@ -504,23 +523,94 @@ async def test_a_print_back_from_a_fault_under_another_job_name_continues_its_ru
     assert run["job_name"] == "benchy.gcode.3mf"
 
 
+@pytest.mark.parametrize("gap", [False, True])
 async def test_a_paused_print_resumed_under_another_job_name_continues_without_a_progress_input(
-    hass: HomeAssistant, clock: Clock, hass_storage: dict[str, Any]
+    hass: HomeAssistant, clock: Clock, hass_storage: dict[str, Any], gap: bool
 ) -> None:
     entry = await add_hub(hass)
     await add_device(hass, entry, job=JOB)
-    await start_job(hass, "benchy.gcode.3mf")
-    await clock.advance(hours=1)
-    await set_status(hass, "paused")
-    await clock.advance(minutes=10)
+    await pause_in_benchy(hass, clock, gap=gap)
 
     await start_job(hass, ".3mf_temp/benchy.gcode")
     await clock.advance(hours=1)
     await set_status(hass, "finished")
 
     [run] = stored_runs(hass_storage)
-    assert (run["started"], run["ended"]) == (at(), at(minutes=130))
+    assert (run["started"], run["ended"]) == (at(), at(minutes=140))
     assert run["job_name"] == "benchy.gcode.3mf"
+
+
+@pytest.mark.parametrize("gap", [False, True])
+async def test_a_paused_print_running_another_job_from_0_percent_splits(
+    hass: HomeAssistant, clock: Clock, hass_storage: dict[str, Any], gap: bool
+) -> None:
+    entry = await add_hub(hass)
+    await add_device(hass, entry, job=JOB, progress=PROGRESS)
+    await pause_in_benchy(hass, clock, gap=gap)
+
+    hass.states.async_set(PROGRESS, "0")
+    await start_job(hass, "cube.gcode")
+
+    [benchy] = stored_runs(hass_storage)
+    assert (benchy["ended"], benchy["outcome"]) == (at(hours=1), "unknown")
+    assert value(hass, RUNS) == 2
+
+
+async def test_a_resumed_run_continues_after_a_status_gap(
+    hass: HomeAssistant, clock: Clock, hass_storage: dict[str, Any]
+) -> None:
+    entry = await add_hub(hass)
+    await add_device(hass, entry, job=JOB)
+    await pause_in_benchy(hass, clock, gap=False)
+    await start_job(hass, ".3mf_temp/benchy.gcode")
+    await clock.advance(minutes=30)
+
+    await set_status(hass, STATE_UNAVAILABLE)
+    await clock.advance(minutes=10)
+    await set_status(hass, "printing")
+    await clock.advance(minutes=20)
+    await set_status(hass, "finished")
+
+    [run] = stored_runs(hass_storage)
+    assert (run["started"], run["ended"]) == (at(), at(minutes=140))
+    assert (run["job_name"], run["outcome"]) == ("benchy.gcode.3mf", "completed")
+
+
+async def test_a_resumed_run_continues_after_a_restart(
+    hass: HomeAssistant, clock: Clock, hass_storage: dict[str, Any]
+) -> None:
+    entry = await add_hub(hass)
+    await add_device(hass, entry, job=JOB)
+    await pause_in_benchy(hass, clock, gap=False)
+    await start_job(hass, ".3mf_temp/benchy.gcode")
+    await clock.advance(minutes=30)
+
+    await stop_coinop(hass, entry)
+    await clock.advance(minutes=10)
+    await start_coinop(hass, entry)
+    await clock.advance(minutes=20)
+    await set_status(hass, "finished")
+
+    [run] = stored_runs(hass_storage)
+    assert (run["started"], run["ended"]) == (at(), at(minutes=140))
+    assert (run["job_name"], run["outcome"]) == ("benchy.gcode.3mf", "completed")
+
+
+async def test_a_resumed_run_still_splits_on_a_third_job(
+    hass: HomeAssistant, clock: Clock, hass_storage: dict[str, Any]
+) -> None:
+    entry = await add_hub(hass)
+    await add_device(hass, entry, job=JOB)
+    await pause_in_benchy(hass, clock, gap=False)
+    await start_job(hass, ".3mf_temp/benchy.gcode")
+    await clock.advance(minutes=30)
+
+    await set_status(hass, STATE_UNAVAILABLE)
+    await start_job(hass, "cube.gcode")
+
+    [benchy] = stored_runs(hass_storage)
+    assert (benchy["job_name"], benchy["outcome"]) == ("benchy.gcode.3mf", "unknown")
+    assert value(hass, RUNS) == 2
 
 
 async def test_runs_have_no_minimum_duration(

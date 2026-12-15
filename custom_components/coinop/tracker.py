@@ -60,7 +60,6 @@ from .device_inputs import (
     expected_kwh,
     input_time,
     input_value,
-    progress_reading,
     slot_colour,
     slot_number,
     stock_reading,
@@ -107,6 +106,8 @@ _LOGGER = logging.getLogger(__name__)
 FINAL_REPORT_WAIT = timedelta(minutes=5)
 # How soon after the Status that opened a Run its new job's name may still follow.
 JOB_NAME_GRACE = timedelta(minutes=1)
+# Progress below which a paused Run resumed under another job name started over.
+STARTED_OVER_BELOW = 1
 OUTCOMES = {
     Target.FINISHED: Outcome.COMPLETED,
     Target.CANCELLED: Outcome.CANCELLED,
@@ -723,7 +724,7 @@ class DeviceTracker:
             run is not None
             and target is Target.RUNNING
             and None not in (job_name, run.job_name)
-            and job_name != run.job_name
+            and job_name not in (run.job_name, run.resumed_job_name)
             and (not run.paused or self._started_over())
         ):
             run.end_reconstructed = True
@@ -759,6 +760,8 @@ class DeviceTracker:
         elif target is Target.RUNNING:
             if run.paused:
                 run.pauses[-1].end = at
+                if job_name not in (None, run.job_name):
+                    run.resumed_job_name = job_name
             if run.job_name is None:
                 run.job_name = job_name
                 run.name = run.name or job_title(job_name)
@@ -781,13 +784,9 @@ class DeviceTracker:
         self._book.async_update(run)
 
     def _started_over(self) -> bool:
-        """Some integrations report another job name for a print resumed from a
-        pause; only Progress back below 1 % tells it really started over."""
-        progress = self._config.progress_entity_id
-        percent = (
-            progress_reading(self._hass.states.get(progress)) if progress else None
-        )
-        return percent is not None and percent < 1
+        """Only Progress back near 0 tells a renamed resumed job really restarted."""
+        percent = self._progress.live()
+        return percent is not None and percent < STARTED_OVER_BELOW
 
     def _job_name(self) -> str | None:
         if (entity_id := self._config.job_entity_id) is None:

@@ -31,7 +31,7 @@ from .devices import (
 from .images import CAMERA, THUMBNAIL, add_camera, add_thumbnail, picture
 from .stored import place_materials, stored_material
 from .test_doses import SCALE, set_scale
-from .test_lifecycle import JOB
+from .test_lifecycle import JOB, PROGRESS
 from .test_manual_runs import create
 from .test_material_usage import (
     FILAMENT,
@@ -419,7 +419,7 @@ async def add_printer_twins(
 ) -> Twins:
     """A 3D printer ("Kobra") and an Other Device that has what a printer has ("Laser
     cutter": Job and Material, Images and a Part Count), both idle, on the same job
-    name, Slot, Loaded slot, Thumbnail and camera entities and, if `measured`, the
+    name, Slot, Loaded slot, Progress, Thumbnail and camera entities and, if `measured`, the
     same Material used input, with the same default Material `default`, each
     estimating its electricity from 120 W. The Thumbnail shows a red picture and the
     camera answers with blue ones. Their Status entities are set together with
@@ -446,6 +446,7 @@ async def add_printer_twins(
             loaded_slot=LOADED,
             thumbnail=THUMBNAIL,
             camera=CAMERA,
+            progress=PROGRESS,
         ),
         await add_other_device(
             hass,
@@ -458,6 +459,7 @@ async def add_printer_twins(
             job=job,
             thumbnail=THUMBNAIL,
             camera=CAMERA,
+            progress=PROGRESS,
         ),
     )
     for twin in twins:
@@ -518,14 +520,15 @@ async def a_cancelled_job(
     await hass.async_block_till_done()
 
 
-async def a_job_started_after_a_status_gap(
+async def a_job_started_while_another_is_paused(
     hass: HomeAssistant, clock: Clock, panel: PanelClient, twins: Twins
 ) -> None:
-    """The next job closes the first one's Run and opens its own."""
+    """The next job, at 0 % Progress, closes the first one's Run and opens its own."""
     await start_printers(hass, "benchy.gcode")
     await clock.advance(minutes=30)
     await set_usage(hass, 500)
-    await set_printers(hass, STATE_UNAVAILABLE)
+    await set_printers(hass, "paused")
+    hass.states.async_set(PROGRESS, "0")
     await start_printers(hass, "cube.gcode")
     await clock.advance(minutes=30)
     await set_usage(hass, 200)
@@ -642,7 +645,7 @@ TO_FILL_IN = ("material", None, None, 0)
             None,
             "pla",
             True,
-            a_job_started_after_a_status_gap,
+            a_job_started_while_another_is_paused,
             [[], []],
             [
                 [
@@ -656,7 +659,7 @@ TO_FILL_IN = ("material", None, None, 0)
             ],
             [["thumbnail"], ["thumbnail", "snapshot"]],
             ["started", "ended", "started", "ended"],
-            id="a job started after a Status gap",
+            id="a job started while another is paused",
         ),
         pytest.param(
             [PLA],

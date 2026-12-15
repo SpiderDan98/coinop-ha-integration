@@ -557,6 +557,7 @@ class Run:
     `start_reconstructed` a start found in recorder history for an end reported
     without an open Run.
     `job_name` is the job the Device reported, kept apart from the editable name;
+    `resumed_job_name` the other name it reported for that job once resumed;
     `program` the Program it ran, which the name follows until the user renames it;
     `last_seen` is the last time the Status input was seen running during the
     open Run.
@@ -581,6 +582,7 @@ class Run:
     line_items: list[LineItem]
     name: str | None = None
     job_name: str | None = None
+    resumed_job_name: str | None = None
     program: str | None = None
     last_seen: datetime | None = None
     ended: datetime | None = None
@@ -677,6 +679,11 @@ class Run:
             "device_name": self.device_name,
             "name": self.name,
             "job_name": self.job_name,
+            **(
+                {"resumed_job_name": self.resumed_job_name}
+                if self.resumed_job_name is not None
+                else {}
+            ),
             # Only Runs of Device Types with Programs have one.
             **({"program": self.program} if self.program is not None else {}),
             "started": _iso(self.started),
@@ -725,6 +732,7 @@ class Run:
             device_name=data["device_name"],
             name=data["name"],
             job_name=data.get("job_name"),
+            resumed_job_name=data.get("resumed_job_name"),
             program=data.get("program"),
             started=_time(data["started"]),
             last_seen=_time(data.get("last_seen")),
