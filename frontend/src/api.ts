@@ -413,7 +413,6 @@ export const previewDelete = async (hass: HomeAssistant, runIds: string[]) =>
 export const deleteRuns = (hass: HomeAssistant, runIds: string[]) =>
   hass.callWS<{ drop: Totals }>({ type: "coinop/runs/delete", run_ids: runIds });
 
-/** What merging the Runs makes of the earliest; `total` is its cost, `material_grams` its Material. */
 export const previewMerge = (hass: HomeAssistant, runIds: string[]) =>
   hass.callWS<
     Pick<RunSummary, "started" | "outcome" | "running_seconds" | "total"> & {

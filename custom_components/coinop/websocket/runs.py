@@ -460,7 +460,9 @@ async def _delete(
     connection.send_result(msg["id"], {"drop": drop})
 
 
-_MERGED_IDS = {vol.Required("run_ids"): vol.All([str], vol.Unique(), vol.Length(min=2))}
+_RUN_IDS_TO_MERGE = {
+    vol.Required("run_ids"): vol.All([str], vol.Unique(), vol.Length(min=2))
+}
 
 
 def _mergeable(
@@ -493,7 +495,7 @@ def _merge_refusal(runs: list[Run], every_run: list[Run]) -> str | None:
     return None
 
 
-@command({vol.Required("type"): "coinop/runs/merge_preview", **_MERGED_IDS})
+@command({vol.Required("type"): "coinop/runs/merge_preview", **_RUN_IDS_TO_MERGE})
 def _merge_preview(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -504,13 +506,14 @@ def _merge_preview(
     if (runs := _mergeable(connection, msg, coinop)) is None:
         return
     merged = merge(runs)
+    assert merged.ended is not None  # every merged Run is final
     now, decimals = dt_util.utcnow(), _decimals(hass)
     measures = run_measures([merged], now, decimals)
     connection.send_result(
         msg["id"],
         {
             "started": merged.started.isoformat(),
-            "ended": None if merged.ended is None else merged.ended.isoformat(),
+            "ended": merged.ended.isoformat(),
             "outcome": merged.outcome,
             "running_seconds": round(running_time(merged, now).total_seconds()),
             "total": measures["cost"],
@@ -519,7 +522,7 @@ def _merge_preview(
     )
 
 
-@command({vol.Required("type"): "coinop/runs/merge", **_MERGED_IDS})
+@command({vol.Required("type"): "coinop/runs/merge", **_RUN_IDS_TO_MERGE})
 async def _merge(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,

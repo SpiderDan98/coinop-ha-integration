@@ -84,13 +84,13 @@ def _line_items(ordered: list[Run]) -> list[LineItem]:
 
 
 def _sum_into(item: LineItem, others: list[LineItem]) -> None:
-    every = [item, *others]
-    if any(i.computed is not None for i in every):
-        item.computed = _sum_values([i.computed or i.values() for i in every])
-    values = _sum_values([i.values() for i in every])
+    summed = [item, *others]
+    if any(part.computed is not None for part in summed):
+        item.computed = _sum_values([part.computed or part.values() for part in summed])
+    values = _sum_values([part.values() for part in summed])
     item.quantity, item.amount = values["quantity"], values["amount"] or 0.0
     item.unit_price = values["unit_price"] or item.unit_price
-    item.segments = [segment for i in every for segment in i.segments]
+    item.segments = [segment for part in summed for segment in part.segments]
 
 
 def _sum_values(values: list[dict[str, float | None]]) -> dict[str, float | None]:

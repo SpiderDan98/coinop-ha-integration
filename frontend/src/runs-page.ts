@@ -49,7 +49,7 @@ export class RunsPage extends LitElement {
   /** Set while the delete confirmation is open. */
   @state() private drop?: Totals;
   /** Set while the merge confirmation is open. */
-  @state() private merged?: Awaited<ReturnType<typeof previewMerge>>;
+  @state() private mergePreview?: Awaited<ReturnType<typeof previewMerge>>;
   @state() private failed?: "basket.delete_failed" | "basket.merge_failed";
   @state() private exporting = false;
   @state() private tagging = false;
@@ -66,6 +66,10 @@ export class RunsPage extends LitElement {
       .sort((a, b) => a.started.localeCompare(b.started));
   }
 
+  private selectedIds() {
+    return this.selectedRuns().map((run) => run.id);
+  }
+
   /** Each filter change is a step back; typing on in the name field is not. */
   private setFilter(filter: Filter) {
     const typing =
@@ -78,10 +82,7 @@ export class RunsPage extends LitElement {
   private async confirmDelete() {
     this.failed = undefined;
     try {
-      this.drop = await previewDelete(
-        this.hass,
-        this.selectedRuns().map((run) => run.id),
-      );
+      this.drop = await previewDelete(this.hass, this.selectedIds());
     } catch {
       this.failed = "basket.delete_failed";
     }
@@ -89,10 +90,7 @@ export class RunsPage extends LitElement {
 
   private async delete() {
     try {
-      await deleteRuns(
-        this.hass,
-        this.selectedRuns().map((run) => run.id),
-      );
+      await deleteRuns(this.hass, this.selectedIds());
       this.selected = new Set();
     } catch {
       this.failed = "basket.delete_failed";
@@ -103,10 +101,7 @@ export class RunsPage extends LitElement {
   private async confirmMerge() {
     this.failed = undefined;
     try {
-      this.merged = await previewMerge(
-        this.hass,
-        this.selectedRuns().map((run) => run.id),
-      );
+      this.mergePreview = await previewMerge(this.hass, this.selectedIds());
     } catch {
       this.failed = "basket.merge_failed";
     }
@@ -114,30 +109,27 @@ export class RunsPage extends LitElement {
 
   private async merge() {
     try {
-      await mergeRuns(
-        this.hass,
-        this.selectedRuns().map((run) => run.id),
-      );
+      await mergeRuns(this.hass, this.selectedIds());
       this.selected = new Set();
     } catch {
       this.failed = "basket.merge_failed";
     }
-    this.merged = undefined;
+    this.mergePreview = undefined;
   }
 
   private renderMerge(
     runs: RunSummary[],
-    merged: NonNullable<RunsPage["merged"]>,
+    preview: NonNullable<RunsPage["mergePreview"]>,
     t: Localize,
     format: Format,
   ) {
     const rows = [
-      [t("run.started"), format.dateTime(merged.started)],
-      [t("run.ended"), format.dateTime(merged.ended)],
-      [t("run.running_time"), format.duration(merged.running_seconds)],
-      [t("run.outcome"), t(`outcome.${merged.outcome ?? "unknown"}`)],
-      [t("sensor.total_cost"), format.money(merged.total)],
-      [t("sensor.material_used"), format.quantity(merged.material_grams, "g")],
+      [t("run.started"), format.dateTime(preview.started)],
+      [t("run.ended"), format.dateTime(preview.ended)],
+      [t("run.running_time"), format.duration(preview.running_seconds)],
+      [t("run.outcome"), t(`outcome.${preview.outcome ?? "unknown"}`)],
+      [t("sensor.total_cost"), format.money(preview.total)],
+      [t("sensor.material_used"), format.quantity(preview.material_grams, "g")],
     ];
     return confirmDialog({
       t,
@@ -152,7 +144,7 @@ export class RunsPage extends LitElement {
         </dl>
         <p class="muted small">${t("merge.warning")}</p>`,
       confirm: t("merge.confirm"),
-      onCancel: () => (this.merged = undefined),
+      onCancel: () => (this.mergePreview = undefined),
       onConfirm: () => void this.merge(),
     });
   }
@@ -206,7 +198,7 @@ export class RunsPage extends LitElement {
             })
           : nothing
       }
-      ${this.merged && selected.length ? this.renderMerge(selected, this.merged, t, format) : nothing}
+      ${this.mergePreview && selected.length ? this.renderMerge(selected, this.mergePreview, t, format) : nothing}
     `;
   }
 
