@@ -186,7 +186,9 @@
             "planned_material_attribute": "Geplantes-Material-Attribut (optional)",
             "slots": "Fach-Entitäten (optional)",
             "colour_attribute": "Farb-Attribut der Fächer (optional)",
-            "loaded_slot": "Entität für das geladene Fach (optional)"
+            "loaded_slot": "Entität für das geladene Fach (optional)",
+            "type_attribute": "Typ-Attribut der Fächer (optional)",
+            "slot_usage": "Verbrauchs-Attribute der Fächer (optional)"
           },
           "data_description": {
             "entity_id": "Ohne Auftragsnamen setzt ein Gerät, das bei offenem Lauf wieder startet, immer diesen Lauf fort.",
@@ -197,7 +199,9 @@
             "planned_material_attribute": "Das geplante Material aus diesem Attribut lesen statt aus dem Zustand der Entität.",
             "slots": "Eine Entität je Fach einer Mehrmaterial-Einheit, in Fach-Reihenfolge: die erste ist Fach 1. Jede meldet als Zustand den Typ des eingelegten Materials (z. B. PLA).",
             "colour_attribute": "Das Attribut der Fach-Entitäten, das die Farbe des Materials als Hex-Code enthält, z. B. color_hex.",
-            "loaded_slot": "Meldet die Nummer des Fachs, aus dem das Gerät gerade sein Material nimmt; jeder andere Wert bedeutet kein Fach. Jedes während eines Laufs gemeldete Fach wird über Typ und Farbe einem Material zugeordnet."
+            "loaded_slot": "Meldet die Nummer des Fachs, aus dem das Gerät gerade sein Material nimmt; jeder andere Wert bedeutet kein Fach. Jedes während eines Laufs gemeldete Fach wird über Typ und Farbe einem Material zugeordnet.",
+            "type_attribute": "Das Attribut der Fach-Entitäten, das den Typ des Materials enthält, z. B. type. Leer: der Zustand der Entität ist der Typ.",
+            "slot_usage": "Wenn die Materialverbrauch-Entität den Anteil jedes Fachs in einem Attribut meldet: die Attributnamen, einer je Fach, in Fach-Reihenfolge. Jedes Fach wird dann genau mit seinem Anteil berechnet, und was keinem Fach zugeordnet ist, geht an das Standardmaterial."
           }
         },
         "material_unit": {
@@ -509,6 +513,7 @@
         "value_mapped_twice": "Jeder Wert kann nur einem Ziel zugeordnet werden.",
         "unknown_unit": "Coin-op erkennt diese Einheit nicht. Gib einen Umrechnungsfaktor ein oder wähle eine andere Entität.",
         "status_already_used": "Ein anderes Gerät nutzt diese Entität schon als Status. Jeder Lauf würde doppelt erfasst.",
+        "slot_usage_mismatch": "Die Verbrauchs-Attribute der Fächer brauchen eine Materialverbrauch-Entität und genau einen Namen je Fach.",
         "not_length_or_mass": "Coin-op kann als Materialverbrauch nur eine Länge (z. B. mm) oder eine Masse (z. B. g) nutzen. Wähle eine andere Entität oder Einheit.",
         "not_energy_or_power": "Coin-op erkennt die Einheit dieser Entität weder als Energie noch als Leistung. Wähle eine andere Entität oder richte das Gerät manuell ein.",
         "meter_required": "Wähle den Energiezähler oder Leistungssensor des Geräts. Ohne einen solchen Sensor richte das Gerät manuell ein: Dort lässt sich der Strom aus der Durchschnittsleistung schätzen.",

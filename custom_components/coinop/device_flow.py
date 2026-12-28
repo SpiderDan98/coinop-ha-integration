@@ -25,6 +25,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     SelectSelectorMode,
     TextSelector,
+    TextSelectorConfig,
 )
 from homeassistant.helpers.translation import async_get_translations
 
@@ -91,6 +92,8 @@ UNUSED: dict[str, dict[str, Any]] = {
         "slots": [],
         "colour_attribute": None,
         "loaded_slot": None,
+        "type_attribute": None,
+        "slot_usage": [],
         "drying": [],
         "drying_power": None,
     },
@@ -841,6 +844,8 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
                 "slots": list(user_input.get("slots", [])),
                 "colour_attribute": user_input.get("colour_attribute") or None,
                 "loaded_slot": user_input.get("loaded_slot"),
+                "type_attribute": user_input.get("type_attribute") or None,
+                "slot_usage": list(user_input.get("slot_usage", [])),
             }
             usage, planned_usage = self._job["material"], self._job["planned_material"]
             if usage and not usage["attribute"]:
@@ -853,6 +858,9 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
                 )
                 if planned_usage["unit"] and not usage_scale(planned_usage["unit"]):
                     errors["planned_material_entity_id"] = "not_length_or_mass"
+            parts = self._job["slot_usage"]
+            if parts and (not usage or len(parts) != len(self._job["slots"])):
+                errors["slot_usage"] = "slot_usage_mismatch"
             if not errors:
                 if usage and usage["attribute"]:
                     return await self.async_step_material_unit()
@@ -871,6 +879,10 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
                 ),
                 vol.Optional("colour_attribute"): TextSelector(),
                 vol.Optional("loaded_slot"): EntitySelector(),
+                vol.Optional("type_attribute"): TextSelector(),
+                vol.Optional("slot_usage"): TextSelector(
+                    TextSelectorConfig(multiple=True)
+                ),
             }
         )
         stored = self._data.get("job") or {}

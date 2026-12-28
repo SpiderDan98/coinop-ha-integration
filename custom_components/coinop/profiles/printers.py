@@ -1,6 +1,7 @@
 """Integration Profiles of 3D printer integrations."""
 
 from itertools import takewhile
+import re
 from typing import Any
 
 from custom_components.coinop.const import DEVICE_TYPE_3D_PRINTER
@@ -34,6 +35,41 @@ def _planned(
         material and planned,
         planned_material={"entity_id": planned, "attribute": attribute, "unit": unit},
     )
+
+
+def _bambu_trays(find: Find) -> list[tuple[str, str]]:
+    """Each AMS tray and external spool as (entity, the print weight attribute of
+    its grams), the AMS units in the order of their number."""
+    units = []
+    for unit in find.linked():
+        if match := re.search(r"_AMS_(\d+)$", unit.name or ""):
+            units.append((int(match[1]), unit))
+    trays = []
+    for number, unit in sorted(units, key=lambda found: found[0]):
+        for tray in SLOTS:
+            # An AMS HT counts from 128 and holds a single spool; unit 16 is the
+            # AMS Lite of an A2L.
+            if number >= 128:
+                if tray > 1:
+                    break
+                attribute = f"AMS HT {number - 127}"
+            elif number == 17:
+                attribute = f"AMS Lite Tray {tray}"
+            else:
+                attribute = f"AMS {number} Tray {tray}"
+            if entity_id := unit("sensor", f"_tray_{tray}"):
+                trays.append((entity_id, attribute))
+    # A dual nozzle printer's ExternalSpool2 is the main one.
+    main = "_ExternalSpool2_external_spool"
+    second = "_ExternalSpool_external_spool"
+    dual = find("sensor", main, disabled=True) is not None
+    spools = (main, second) if dual else (second,)
+    for key, attribute in zip(
+        spools, ("External Spool", "External Spool 2"), strict=False
+    ):
+        if entity_id := find("sensor", key):
+            trays.append((entity_id, attribute))
+    return trays
 
 
 def anycubic(find: Find) -> dict[str, Any]:
@@ -137,6 +173,8 @@ def bambu_lab(find: Find) -> dict[str, Any]:
     job = find("sensor", "_subtask_name")
     # The slicer's planned weight of the whole print, not a measured one.
     weight = find("sensor", "_print_weight")
+    trays = _bambu_trays(find)
+    slots = [entity_id for entity_id, _ in trays]
     thumbnail = find("image", "_cover_image")
     # Missing where the printer's camera is turned off or offered as an image.
     camera = find("camera", "_camera")
@@ -158,6 +196,13 @@ def bambu_lab(find: Find) -> dict[str, Any]:
         | found(weight, material={"entity_id": weight, "attribute": None, "unit": "g"})
         # Measured and planned alike, so no Material is still to come.
         | _planned(weight, weight, "g")
+        | found(
+            slots,
+            slots=slots,
+            colour_attribute="color",
+            type_attribute="type",
+        )
+        | found(weight and slots, slot_usage=[name for _, name in trays])
         # Only an AMS that dries has these, each on its own HA device.
         | _drying(
             *(

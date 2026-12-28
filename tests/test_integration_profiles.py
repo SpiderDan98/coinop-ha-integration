@@ -139,6 +139,8 @@ async def test_the_local_anycubic_fills_every_input(hass: HomeAssistant) -> None
         ],
         "colour_attribute": "color",
         "loaded_slot": "sensor.ace_pro_loaded_slot",
+        "type_attribute": None,
+        "slot_usage": [],
         "drying": [
             {
                 "active": "switch.ace_pro_drying",
@@ -245,6 +247,8 @@ async def test_hass_anycubic_fills_every_input(hass: HomeAssistant) -> None:
         ],
         "colour_attribute": "color_hex",
         "loaded_slot": "sensor.kobra_s1_ace_pro_ace_loaded_slot",
+        "type_attribute": None,
+        "slot_usage": [],
         # The second ACE's pair too, which stays off without a second ACE.
         "drying": [
             {

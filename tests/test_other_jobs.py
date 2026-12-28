@@ -202,6 +202,8 @@ async def test_job_and_material_with_images_and_a_part_count_asks_for_their_sect
         "slots": [],
         "colour_attribute": None,
         "loaded_slot": None,
+        "type_attribute": None,
+        "slot_usage": [],
         "drying": [],
         "drying_power": None,
     }
@@ -244,6 +246,8 @@ async def test_job_and_material_alone_brings_the_job_step_a_printer_sees(
             "slots",
             "colour_attribute",
             "loaded_slot",
+            "type_attribute",
+            "slot_usage",
         ],
     )
     result = await configure(hass, router, {})

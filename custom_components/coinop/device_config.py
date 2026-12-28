@@ -221,9 +221,13 @@ class DeviceConfig:
     # The Planned material input, in the Material used input's shape.
     planned_material: Mapping[str, Any] | None
     # The Slot entities in Slot order, their colour attribute and the Loaded slot input.
+    # `type_attribute` of a Slot entity carries its Material's type, None for its
+    # state; `slot_usage` names the Material used entity's attribute of each Slot.
     slots: tuple[str, ...]
     colour_attribute: str | None
     loaded_slot_entity_id: str | None
+    type_attribute: str | None
+    slot_usage: tuple[str, ...]
     # Per multi-material unit: its active and drying left entities.
     drying: tuple[Mapping[str, Any], ...]
     # The extra W a unit draws while it dries; None to learn it from the Run.
@@ -270,6 +274,8 @@ class DeviceConfig:
             slots=tuple(job.get("slots", ())),
             colour_attribute=job.get("colour_attribute"),
             loaded_slot_entity_id=job.get("loaded_slot"),
+            type_attribute=job.get("type_attribute"),
+            slot_usage=tuple(job.get("slot_usage", ())),
             drying=tuple(job.get("drying", ())),
             drying_power=job.get("drying_power"),
             thumbnail_entity_id=images.get("thumbnail"),

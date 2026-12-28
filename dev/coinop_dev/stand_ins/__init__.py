@@ -27,6 +27,8 @@ class EntityShape:
     state: str
     unit: str | None = None
     capabilities: dict[str, Any] | None = None
+    # State attributes a stand-in shows.
+    attributes: dict[str, Any] | None = None
     disabled: bool = False
     # On the HA device's linked one rather than on the HA device itself.
     linked: bool = False

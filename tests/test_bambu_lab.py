@@ -4,7 +4,8 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+import pytest
 
 from .clock import Clock
 from .devices import (
@@ -34,6 +35,7 @@ MAPPING = {
     "fault": [],
     "ignored": ["idle", "init", "slicing", "offline", "unknown"],
 }
+AMS_1 = [f"AMS 1 Tray {tray}" for tray in range(1, 5)]
 PROGRESS = {
     "remaining_time": "sensor.p1s_remaining_time",
     "progress": "sensor.p1s_print_progress",
@@ -73,9 +75,17 @@ async def test_quick_start_adds_a_bambu_lab_printer_with_every_input(
             "attribute": None,
             "unit": "g",
         },
-        "slots": [],
-        "colour_attribute": None,
+        "slots": [
+            "sensor.ams_1_tray_1",
+            "sensor.ams_1_tray_2",
+            "sensor.ams_1_tray_3",
+            "sensor.ams_1_tray_4",
+            "sensor.external_spool",
+        ],
+        "colour_attribute": "color",
         "loaded_slot": None,
+        "type_attribute": "type",
+        "slot_usage": [*AMS_1, "External Spool"],
         "drying": [],
         "drying_power": None,
     }
@@ -94,8 +104,8 @@ async def test_manual_setup_comes_pre_filled_from_a_bambu_lab_printer(
 
     shown, subentry = await walk_pre_filled(hass, entry, printer)
 
-    # The weight reports g itself, so no unit step.
-    assert shown == ["status", "mapping", "job", "images", "progress"]
+    # The weight reports g itself, so no unit step; the Slots bring the Drying step.
+    assert shown == ["status", "mapping", "job", "drying", "images", "progress"]
     data = subentry.data
     assert data["progress"] == PROGRESS
     assert data["status"] == {"entity_id": printer["print_status"], "attribute": None}
@@ -141,7 +151,7 @@ async def test_a_disabled_print_weight_is_not_pre_filled(
 
     shown, subentry = await walk_pre_filled(hass, entry, printer)
 
-    assert shown == ["status", "mapping", "job", "images", "progress"]
+    assert shown == ["status", "mapping", "job", "drying", "images", "progress"]
     assert subentry.data["job"]["material"] is None
 
 
@@ -256,7 +266,7 @@ async def test_detect_again_re_applies_a_bambu_lab_printers_inputs(
     while result["type"] is FlowResultType.FORM:
         shown.append(result["step_id"])
         result = await configure(hass, result, accepted(result))
-    assert shown == ["status", "mapping", "job", "images", "progress"]
+    assert shown == ["status", "mapping", "job", "drying", "images", "progress"]
     await configure(hass, result, {"next_step_id": "save"})
     await hass.async_block_till_done()
 
@@ -284,9 +294,8 @@ async def test_each_ams_that_dries_gives_the_printer_a_drying_input(
 
     data = await quick_start(hass, entry, printer.device.id, meter=POWER, price=0.3)
 
-    # The plain AMS can't dry; the trays are no Slots.
-    assert (data["job"]["slots"], data["job"]["drying"]) == (
-        [],
+    # The plain AMS can't dry.
+    assert data["job"]["drying"] == (
         [
             {
                 "active": "binary_sensor.ams_1_drying",
@@ -296,7 +305,7 @@ async def test_each_ams_that_dries_gives_the_printer_a_drying_input(
                 "active": "binary_sensor.ams_3_drying",
                 "drying_left": "sensor.ams_3_remaining_drying_time",
             },
-        ],
+        ]
     )
 
 
@@ -361,3 +370,149 @@ async def test_a_bambu_lab_prints_planned_weight_leaves_no_material_to_come(
     # so far and to come, not twice the material at 50 %.
     [summary] = (await panel.call("coinop/runs/list"))["runs"]
     assert summary["projected_total"] == 0.33
+
+
+async def test_each_ams_tray_and_the_external_spool_are_slots(
+    hass: HomeAssistant,
+) -> None:
+    printer = add_bambu_lab(hass, ams=("AMS HT", "AMS"))
+    register(hass, POWER, "W")
+    entry = await add_hub(hass)
+
+    data = await quick_start(hass, entry, printer.device.id, meter=POWER, price=0.3)
+
+    # The AMS units in the order of their number, an AMS HT's from 128.
+    assert data["job"]["slots"] == [
+        "sensor.ams_2_tray_1",
+        "sensor.ams_2_tray_2",
+        "sensor.ams_2_tray_3",
+        "sensor.ams_2_tray_4",
+        "sensor.ams_1_tray_1",
+        "sensor.external_spool",
+    ]
+    assert data["job"]["slot_usage"] == [*AMS_1, "AMS HT 1", "External Spool"]
+
+
+async def test_renamed_ams_entities_and_devices_are_still_slots(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    device_registry: dr.DeviceRegistry,
+) -> None:
+    printer = add_bambu_lab(hass, ams=("AMS HT",))
+    entity_registry.async_update_entity(
+        "sensor.ams_1_tray_1", new_entity_id="sensor.a1_x_ams_128_slot_1"
+    )
+    assert printer.linked
+    device_registry.async_update_device(printer.linked.id, name_by_user="Dryer box")
+    register(hass, POWER, "W")
+    entry = await add_hub(hass)
+
+    data = await quick_start(hass, entry, printer.device.id, meter=POWER, price=0.3)
+
+    assert data["job"]["slots"] == [
+        "sensor.a1_x_ams_128_slot_1",
+        "sensor.external_spool",
+    ]
+    assert data["job"]["slot_usage"] == ["AMS HT 1", "External Spool"]
+
+
+@pytest.mark.parametrize("disabled", [False, True])
+async def test_a_dual_nozzle_printers_external_spools_are_numbered_the_other_way(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry, disabled: bool
+) -> None:
+    printer = add_bambu_lab(hass, dual_nozzle=True)
+    if disabled:
+        entity_registry.async_update_entity(
+            "sensor.external_spool_2", disabled_by=er.RegistryEntryDisabler.USER
+        )
+    register(hass, POWER, "W")
+    entry = await add_hub(hass)
+
+    data = await quick_start(hass, entry, printer.device.id, meter=POWER, price=0.3)
+
+    spools = dict(
+        zip(data["job"]["slot_usage"][4:], data["job"]["slots"][4:], strict=True)
+    )
+    assert spools == (
+        {} if disabled else {"External Spool": "sensor.external_spool_2"}
+    ) | {"External Spool 2": "sensor.external_spool"}
+
+
+def spool(hass: HomeAssistant, entity_id: str, material_type: str, colour: str) -> None:
+    hass.states.async_set(
+        entity_id,
+        f"Bambu {material_type} Basic",
+        {"type": material_type, "color": colour, "empty": False},
+    )
+
+
+async def test_a_print_from_an_ams_ht_is_charged_to_its_trays_material(
+    hass: HomeAssistant, clock: Clock, panel: PanelClient, hass_storage: dict[str, Any]
+) -> None:
+    place_materials(
+        hass_storage,
+        stored_material("pla"),
+        stored_material("black-petg", type="PETG", colour="#000000"),
+    )
+    printer = add_bambu_lab(hass, ams=("AMS", "AMS HT"))
+    await report_status(hass, printer["print_status"], "idle")
+    spool(hass, "sensor.ams_2_tray_1", "PETG", "#000000FF")
+    entry = await add_hub(hass)
+    _, device = await walk_pre_filled(hass, entry, printer)
+    await panel.call(
+        "coinop/devices/update_settings",
+        device_id=device.subentry_id,
+        settings={"default_material": "pla"},
+    )
+
+    await report_status(hass, printer["print_status"], "running")
+    hass.states.async_set(
+        printer["print_weight"],
+        "12.5",
+        {"unit_of_measurement": "g", "AMS HT 1": 12.5},
+    )
+    await hass.async_block_till_done()
+    await clock.advance(hours=1)
+    await report_status(hass, printer["print_status"], "finish")
+    await clock.advance(minutes=10)
+
+    [run] = stored_runs(hass_storage)
+    [item] = [i for i in run["line_items"] if i["kind"] == "material"]
+    assert (item["material_id"], item["quantity"], item["share"]) == (
+        "black-petg",
+        12.5,
+        None,
+    )
+    assert run["flags"] == []
+
+
+async def test_detect_again_adds_the_slots_to_a_device_without_them(
+    hass: HomeAssistant,
+) -> None:
+    printer = add_bambu_lab(hass)
+    hass.states.async_set(ENERGY, "1", {"unit_of_measurement": "kWh"})
+    hass.states.async_set(PRICE, "0.25", {"unit_of_measurement": "EUR/kWh"})
+    entry = await add_hub(hass)
+    subentry = await add_device(
+        hass,
+        entry,
+        printer=printer.device.id,
+        source="energy",
+        meter={"entity_id": ENERGY},
+        price={"entity_id": PRICE},
+    )
+    before = dict(entry.subentries[subentry.subentry_id].data)
+    menu = await start_reconfigure(hass, entry, subentry)
+
+    result = await configure(hass, menu, {"next_step_id": "detect"})
+    while result["type"] is FlowResultType.FORM:
+        result = await configure(hass, result, accepted(result))
+    await configure(hass, result, {"next_step_id": "save"})
+    await hass.async_block_till_done()
+
+    data = entry.subentries[subentry.subentry_id].data
+    assert before["job"]["slots"] == []
+    assert data["job"]["slot_usage"] == [*AMS_1, "External Spool"]
+    assert len(data["job"]["slots"]) == 5
+    assert data["consumption"] == before["consumption"]
+    assert data["price"] == before["price"]
