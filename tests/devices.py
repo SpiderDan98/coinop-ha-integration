@@ -173,6 +173,8 @@ async def add_device(
     slots: list[str] | None = None,
     colour_attribute: str | None = None,
     loaded_slot: str | None = None,
+    type_attribute: str | None = None,
+    slot_usage: list[str] | None = None,
     thumbnail: str | None = None,
     camera: str | None = None,
     snapshot: bool | None = None,
@@ -214,6 +216,8 @@ async def add_device(
             ("slots", slots),
             ("colour_attribute", colour_attribute),
             ("loaded_slot", loaded_slot),
+            ("type_attribute", type_attribute),
+            ("slot_usage", slot_usage),
         )
         if value
     }

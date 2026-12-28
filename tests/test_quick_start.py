@@ -507,6 +507,8 @@ async def test_a_printer_is_added_with_every_input_its_profile_finds(
         "slots": [printer[f"ace0_slot_{number}"] for number in range(1, 5)],
         "colour_attribute": "color",
         "loaded_slot": printer["ace0_loaded_slot"],
+        "type_attribute": None,
+        "slot_usage": [],
         "drying": [
             {
                 "active": printer["ace0_drying"],
@@ -563,6 +565,8 @@ async def test_inputs_a_profile_doesnt_find_are_stored_as_unused(
         "slots": [],
         "colour_attribute": None,
         "loaded_slot": printer["ace0_loaded_slot"],
+        "type_attribute": None,
+        "slot_usage": [],
         "drying": [],
         "drying_power": None,
     }

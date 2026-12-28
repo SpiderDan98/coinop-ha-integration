@@ -85,9 +85,11 @@ async def async_setup_entry(
                 if spec.disabled or spec.platform in own:
                     continue
                 owner = shape.linked if spec.linked and shape.linked else shape.fields
-                attributes = (spec.capabilities or {}) | {
-                    ATTR_FRIENDLY_NAME: f"{owner['name']} {key.replace('_', ' ')}"
-                }
+                attributes = (
+                    (spec.capabilities or {})
+                    | (spec.attributes or {})
+                    | {ATTR_FRIENDLY_NAME: f"{owner['name']} {key.replace('_', ' ')}"}
+                )
                 if spec.unit:
                     attributes[ATTR_UNIT_OF_MEASUREMENT] = spec.unit
                 if template := templates.get(key):

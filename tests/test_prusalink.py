@@ -66,6 +66,8 @@ async def test_quick_start_adds_a_prusalink_printer_with_its_job_preview(
         "slots": [],
         "colour_attribute": None,
         "loaded_slot": None,
+        "type_attribute": None,
+        "slot_usage": [],
         "drying": [],
         "drying_power": None,
     }

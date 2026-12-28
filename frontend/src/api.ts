@@ -157,6 +157,10 @@ export interface Device {
       slots?: string[];
       colour_attribute?: string | null;
       loaded_slot?: string | null;
+      /** The Slot entities' attribute with the Material type, and the Material used
+       * attribute with each Slot's part; missing for Devices added before them. */
+      type_attribute?: string | null;
+      slot_usage?: string[];
     };
     /** Missing for Devices added before images existed. */
     images?: { thumbnail: string | null; camera: string | null; snapshot: boolean };

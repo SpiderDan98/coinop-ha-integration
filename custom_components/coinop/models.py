@@ -209,23 +209,54 @@ class MaterialCopy:
         )
 
 
+@dataclass(frozen=True)
+class SlotReport:
+    """A Slot as its entity reported it while loaded: Material type and colour."""
+
+    number: int
+    type: str
+    colour: str | None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"number": self.number, "type": self.type, "colour": self.colour}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> SlotReport:
+        return cls(data["number"], data["type"], data["colour"])
+
+
 @dataclass
 class Usage:
     """The Material used input's last valid report during a Run, in mm or g.
 
-    `at` is when it was last reported, which may be after the Run ended.
+    `at` is when it was last reported, which may be after the Run ended. `slots`
+    are the Slots the input reported a part of the value for, with that part.
     """
 
     at: datetime
     value: float
     unit: UsageUnit
+    slots: list[tuple[SlotReport, float]] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
-        return {"at": _iso(self.at), "value": self.value, "unit": self.unit}
+        data = {"at": _iso(self.at), "value": self.value, "unit": self.unit}
+        if self.slots:
+            data["slots"] = [
+                slot.as_dict() | {"quantity": quantity} for slot, quantity in self.slots
+            ]
+        return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Usage:
-        return cls(_time(data["at"]), data["value"], UsageUnit(data["unit"]))
+        return cls(
+            _time(data["at"]),
+            data["value"],
+            UsageUnit(data["unit"]),
+            [
+                (SlotReport.from_dict(slot), slot["quantity"])
+                for slot in data.get("slots", [])
+            ],
+        )
 
 
 @dataclass
@@ -249,22 +280,6 @@ class Stock:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Stock:
         return cls(_time(data["at"]), data["level"], data["unit"], data["used"])
-
-
-@dataclass(frozen=True)
-class SlotReport:
-    """A Slot as its entity reported it while loaded: Material type and colour."""
-
-    number: int
-    type: str
-    colour: str | None
-
-    def as_dict(self) -> dict[str, Any]:
-        return {"number": self.number, "type": self.type, "colour": self.colour}
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> SlotReport:
-        return cls(data["number"], data["type"], data["colour"])
 
 
 @dataclass

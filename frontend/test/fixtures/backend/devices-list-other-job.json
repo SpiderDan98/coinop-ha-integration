@@ -49,6 +49,8 @@
           "slots": [],
           "colour_attribute": null,
           "loaded_slot": null,
+          "type_attribute": null,
+          "slot_usage": [],
           "drying": [],
           "drying_power": null
         },

@@ -124,6 +124,8 @@ async def test_save_writes_every_section_at_once(hass: HomeAssistant) -> None:
         "slots": [],
         "colour_attribute": None,
         "loaded_slot": None,
+        "type_attribute": None,
+        "slot_usage": [],
         "drying": [],
         "drying_power": None,
     }

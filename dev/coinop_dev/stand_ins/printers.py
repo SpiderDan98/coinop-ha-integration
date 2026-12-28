@@ -196,34 +196,57 @@ def bambu_lab(
     serial: str = "01P00A123456789",
     camera: bool = True,
     ams: tuple[str, ...] = ("AMS",),
+    dual_nozzle: bool = False,
 ) -> Registration:
     """greghesp/ha-bambulab (domain `bambu_lab`): a P1S with an AMS of each of the
-    `ams` models, unique ids `<serial>_<key>`; each AMS is its own HA device linked to
-    the printer, its unique ids `<model>_<serial>_AMS_<AMS serial>_<key>`, and those
-    that dry (AMS 2 Pro, AMS HT) report it. Without `camera` the printer has the
-    option on that offers its chamber picture as an image entity instead of a camera."""
+    `ams` models and its external spool (two with `dual_nozzle`), unique ids
+    `<serial>_<key>`; each AMS and external spool is its own HA device linked to the
+    printer, named `P1S_<serial>_AMS_<n>` (an AMS HT counts from 128) or
+    `..._ExternalSpool[2]`, its unique ids `<model>_<serial>_AMS_<AMS serial>_<key>`
+    or `<model>_<serial>_ExternalSpool[2]_external_spool`. Those that dry (AMS 2 Pro,
+    AMS HT) report it. Without `camera` the printer has the option on that offers its
+    chamber picture as an image entity instead of a camera."""
 
     def own(platform: str, key: str, **kwargs: Any) -> tuple[str, EntityShape]:
         return key, EntityShape(platform, f"{serial}_{key}", **kwargs)
+
+    def spool(number: int) -> dict[str, Any]:
+        return {
+            "state": "Bambu PLA Basic",
+            "attributes": {
+                "type": "PLA",
+                "color": "#FFFFFFFF",
+                "name": "Bambu PLA Basic",
+                "slot": number,
+                "empty": False,
+            },
+        }
 
     def ams_entities(
         number: int, model: str, *, linked: bool
     ) -> list[tuple[str, EntityShape]]:
         def ams(
-            key: str, state: str, platform: str = "sensor", unit: str | None = None
+            key: str,
+            state: str,
+            platform: str = "sensor",
+            unit: str | None = None,
+            attributes: dict[str, Any] | None = None,
         ) -> tuple[str, EntityShape]:
             return f"ams_{key}" if number == 1 else f"ams_{number}_{key}", EntityShape(
                 platform,
                 f"P1S_{serial}_AMS_006A12345{number}_{key}",
                 state=state,
                 unit=unit,
+                attributes=attributes,
                 object_id=f"ams_{number}_{key}",
                 linked=linked,
             )
 
         dries = model in ("AMS 2 Pro", "AMS HT")
+        # An AMS HT holds a single spool.
+        trays = range(1, 2 if model == "AMS HT" else 5)
         return [
-            *(ams(f"tray_{tray}", "PLA Basic") for tray in range(1, 5)),
+            *(ams(f"tray_{tray}", **spool(tray)) for tray in trays),
             ams("ams_status", "idle"),
             ams("humidity_index", "2"),
             *(
@@ -237,12 +260,35 @@ def bambu_lab(
         ]
 
     def ams_device(number: int, model: str) -> dict[str, Any]:
+        ht = model == "AMS HT"
+        same = sum((other == "AMS HT") == ht for other in ams[: number - 1])
         return {
             "identifiers": {("bambu_lab", f"006A12345{number}")},
             "manufacturer": "Bambu Lab",
-            "name": f"AMS {number}",
+            "name": f"P1S_{serial}_AMS_{128 + same if ht else 1 + same}",
             "model": model,
         }
+
+    def external_spool(suffix: str) -> HaDeviceShape:
+        name = f"P1S_{serial}_ExternalSpool{suffix}"
+        key = f"external_spool_{suffix}" if suffix else "external_spool"
+        return HaDeviceShape(
+            {
+                "identifiers": {("bambu_lab", f"{serial}_ExternalSpool{suffix}")},
+                "manufacturer": "Bambu Lab",
+                "name": name,
+                "model": "External Spool",
+            },
+            {
+                key: EntityShape(
+                    "sensor",
+                    f"{name}_external_spool",
+                    object_id=key,
+                    **spool(1),
+                )
+            },
+            via=0,
+        )
 
     entities = [
         own(
@@ -252,7 +298,13 @@ def bambu_lab(
             capabilities={"options": BAMBU_LAB_PRINT_STATUS_OPTIONS},
         ),
         own("sensor", "subtask_name", state="Benchy"),
-        own("sensor", "print_weight", state="12.4", unit="g"),
+        own(
+            "sensor",
+            "print_weight",
+            state="12.4",
+            unit="g",
+            attributes={"AMS 1 Tray 1": 12.4},
+        ),
         own("sensor", "print_length", state="4.1", unit="m"),
         own("sensor", "print_progress", state="0", unit="%"),
         own("sensor", "remaining_time", state="0", unit="min"),
@@ -285,6 +337,10 @@ def bambu_lab(
                     via=0,
                 )
                 for number, model in enumerate(ams[1:], start=2)
+            ),
+            *(
+                external_spool(suffix)
+                for suffix in (("", "2") if dual_nozzle else ("",))
             ),
         ),
     )

@@ -114,6 +114,8 @@ class _Finder:
 
     candidates: list[er.RegistryEntry]
     linked_ids: list[str]
+    names: dict[str, str | None]
+    name: str | None = None
 
     def __call__(
         self,
@@ -143,7 +145,12 @@ class _Finder:
 
     def linked(self) -> list[Find]:
         return [
-            _Finder([e for e in self.candidates if e.device_id == device_id], [])
+            _Finder(
+                [e for e in self.candidates if e.device_id == device_id],
+                [],
+                {},
+                self.names[device_id],
+            )
             for device_id in self.linked_ids
         ]
 
@@ -151,23 +158,23 @@ class _Finder:
 def _finder(hass: HomeAssistant, device_id: str, config_entry: ConfigEntry) -> Find:
     """Finds the integration's entities of the HA device (and its linked devices)."""
     linked = INTEGRATIONS[config_entry.domain].linked_devices
-    device_ids = [
-        device.id
+    names = {
+        device.id: device.name
         for device in dr.async_entries_for_config_entry(
             dr.async_get(hass), config_entry.entry_id
         )
         if device.id == device_id or (linked and device.via_device_id == device_id)
-    ]
+    }
     entities = er.async_get(hass)
     candidates = [
         entity
-        for device in device_ids
+        for device in names
         for entity in er.async_entries_for_device(
             entities, device, include_disabled_entities=True
         )
         if entity.platform == config_entry.domain
     ]
-    return _Finder(candidates, [d for d in device_ids if d != device_id])
+    return _Finder(candidates, [d for d in names if d != device_id], names)
 
 
 def detect(

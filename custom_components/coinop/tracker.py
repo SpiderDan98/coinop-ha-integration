@@ -1,7 +1,7 @@
 """The Run engine for one Device: its Status input opens and closes Runs."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import datetime, timedelta
 from functools import partial
 from itertools import takewhile
@@ -10,7 +10,7 @@ import re
 from typing import Any, NamedTuple
 
 from homeassistant.components.event import DOMAIN as EVENT_DOMAIN
-from homeassistant.const import ATTR_RESTORED
+from homeassistant.const import ATTR_RESTORED, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import (
     CALLBACK_TYPE,
     Event,
@@ -435,7 +435,59 @@ class DeviceTracker:
         # the next Run's start already that job's.
         if changed < run.started or late or self._next_started(run, changed):
             return
-        run.usage = Usage(max(changed, state.last_reported), *reading)
+        run.usage = Usage(
+            max(changed, state.last_reported),
+            *reading,
+            self._usage_slots(run, state, usage),
+        )
+
+    def _usage_slots(
+        self, run: Run, state: State, usage: Mapping[str, Any]
+    ) -> list[tuple[SlotReport, float]]:
+        """Each Slot's part of the Material used, as `state`'s attributes name it.
+
+        A report naming no Slot keeps the last one that did, and a Slot without a
+        type keeps its last report.
+        """
+        previous = run.usage.slots if run.usage else []
+        known = {slot.number: slot for slot, _ in previous}
+        slots: list[tuple[SlotReport, float]] = []
+        reported = False
+        for number, (entity_id, attribute) in enumerate(
+            zip(self._config.slots, self._config.slot_usage, strict=False), 1
+        ):
+            reading = usage_reading(state, {**usage, "attribute": attribute})
+            if reading is None:
+                continue
+            reported = True
+            # After the Run, the Slot may hold another spool.
+            slot = known.get(number) if run.ended else None
+            if (
+                slot := slot
+                or self._slot_report(number, self._hass.states.get(entity_id))
+                or known.get(number)
+            ):
+                slots.append((slot, reading[0]))
+        if reported:
+            return slots
+        # An unchanged total is the same job's split, whose Slot names are gone.
+        total = usage_reading(state, usage)
+        same = run.usage and total and run.usage.value == total[0]
+        return previous if same else []
+
+    def _slot_report(self, number: int, state: State | None) -> SlotReport | None:
+        """The Slot's Material type and colour; None while it reports no type."""
+        material_type = input_value(state, self._config.type_attribute)
+        # ha-bambulab reports an empty Slot with the type "Empty".
+        if material_type in (None, "", "Empty", STATE_UNKNOWN, STATE_UNAVAILABLE):
+            return None
+        assert state is not None
+        colour = self._config.colour_attribute
+        return SlotReport(
+            number,
+            material_type,
+            slot_colour(state.attributes.get(colour)) if colour else None,
+        )
 
     def _stocked_doses(self) -> list[dict[str, Any]]:
         """The Doses with a stock input."""
@@ -630,15 +682,9 @@ class DeviceTracker:
         previous = loaded[-1].slot if loaded else None
         if number := slot_number(value, len(slots)):
             state = self._hass.states.get(slots[number - 1])
-            if (material_type := input_value(state, None)) is None:
+            if (slot := self._slot_report(number, state)) is None:
                 return False
             assert state is not None
-            colour = self._config.colour_attribute
-            slot = SlotReport(
-                number,
-                material_type,
-                slot_colour(state.attributes.get(colour)) if colour else None,
-            )
             if previous and previous.number == number:
                 # The same Slot, refilled.
                 at = state.last_updated
@@ -1273,7 +1319,8 @@ class DeviceTracker:
     def _measured_items(
         self, run: Run, until: datetime, usage: Usage | None
     ) -> list[LineItem]:
-        """The `usage` attributed through the loaded Slots, else to the default."""
+        """The `usage` attributed through the Slot parts it reports or else the
+        loaded Slots, else to the default."""
         ids = {i.material_id: i.id for i in run.line_items if i.measured}
         spare = list(ids.values())
 
@@ -1284,15 +1331,24 @@ class DeviceTracker:
                 return found
             return spare.pop(0) if spare else ulid_now()
 
-        shares = slot_shares(run.loaded_slots, run.pauses, until)
+        shares: dict[SlotReport | None, float] = {}
+        if exact := usage is not None and bool(usage.slots):
+            assert usage is not None
+            shares.update(usage.slots)
+            # What no Slot accounts for goes to the default Material.
+            if (rest := usage.value - sum(shares.values())) > 0.1:
+                shares[None] = rest
+        else:
+            shares.update(slot_shares(run.loaded_slots, run.pauses, until).items())
         if not shares:
             return [material_line_item(item_id(None), usage, self._material())]
         materials = self._catalog.materials()
         return slot_line_items(
             usage,
             shares,
-            lambda slot: slot_material(slot, materials) or self._material(),
+            lambda slot: (slot and slot_material(slot, materials)) or self._material(),
             item_id,
+            estimated=not exact,
         )
 
     def _dose_materials(self) -> list[tuple[dict[str, Any], Material]]:

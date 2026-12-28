@@ -138,26 +138,32 @@ def in_pack_unit(material: Material, quantity: float, unit: str) -> float | None
 
 def slot_line_items(
     usage: Usage | None,
-    shares: dict[SlotReport, float],
-    material_of: Callable[[SlotReport], Material | None],
+    shares: dict[SlotReport | None, float],
+    material_of: Callable[[SlotReport | None], Material | None],
     item_id: Callable[[str | None], str],
+    *,
+    estimated: bool = True,
 ) -> list[LineItem]:
     """One measured Line Item per Material the loaded Slots held.
 
     With several, each gets the share of the measured total its Slots had;
-    `item_id` names the Line Item of a Material id.
+    unless `estimated`, `shares` are the exact quantities each Slot used, those
+    of no Slot under None. `item_id` names the Line Item of a Material id.
     """
     groups: dict[str | None, tuple[Material | None, list[SlotReport], float]] = {}
     for slot, share in shares.items():
         material = material_of(slot)
         key = None if material is None else material.id
         _, slots, total = groups.get(key, (material, [], 0.0))
-        groups[key] = (material, [*slots, slot], total + share)
-    split = len(groups) > 1
+        held = slots if slot is None else [*slots, slot]
+        groups[key] = (material, held, total + share)
+    split = estimated and len(groups) > 1
     return [
         material_line_item(
             item_id(key),
-            replace(usage, value=usage.value * share) if usage and split else usage,
+            replace(usage, value=usage.value * share if estimated else share)
+            if usage and (split or not estimated)
+            else usage,
             material,
             slots=slots,
             share=share if split else None,

@@ -29,6 +29,11 @@ class Find(Protocol):
         exclude: str | None = None,
     ) -> str | None: ...
 
+    @property
+    def name(self) -> str | None:
+        """A linked HA device's name as its integration gave it, not the user's."""
+        ...
+
     def linked(self) -> list[Find]:
         """A finder for each linked HA device alone, such as each multi-material
         unit, in the registry's order."""
